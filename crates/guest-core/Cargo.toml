@@ -1,0 +1,11 @@
+[package]
+name = "pq-zk-guest-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pq-zk-common = { path = "../common" }
+ml-kem = { workspace = true }
+kem = { workspace = true }
+sha3 = { workspace = true }
+typenum = { workspace = true }

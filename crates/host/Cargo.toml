@@ -1,0 +1,22 @@
+[package]
+name = "pq-zk-host"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pq-zk-common = { path = "../common" }
+pq-zk-guest-core = { path = "../guest-core" }
+pq-zk-methods = { path = "../methods" }
+pq-zk-plonky3-ntt-air = { path = "../plonky3-ntt-air" }
+ml-kem = { workspace = true }
+kem = { workspace = true }
+sha3 = { workspace = true }
+serde = { workspace = true, features = ["std"] }
+bincode = { workspace = true }
+hex = { workspace = true, features = ["std"] }
+p3-uni-stark = { workspace = true }
+
+[[bench]]
+name = "zk_kem_bench"
+path = "../../benches/zk_kem_bench.rs"
+harness = false

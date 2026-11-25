@@ -1,0 +1,8 @@
+[package]
+name = "pq-zk-methods"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pq-zk-common = { path = "../common" }
+pq-zk-guest-core = { path = "../guest-core" }
