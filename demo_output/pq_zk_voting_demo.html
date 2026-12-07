@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PQ-ZK-Voting — Plonky3 True ZK-STARK + ML-KEM-768 Demo</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --card: #121827;
+    --card2: #192236;
+    --border: #26324d;
+    --text: #e6edf7;
+    --muted: #8fa3c7;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at top right, #172038 0%, var(--bg) 55%);
+    color: var(--text); line-height: 1.5; padding: 28px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .hero {
+    background: linear-gradient(135deg, rgba(56,189,248,0.12), rgba(167,139,250,0.10));
+    border: 1px solid var(--border); border-radius: 16px; padding: 26px 30px; margin-bottom: 22px;
+  }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .badge {
+    font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    background: rgba(56,189,248,0.14); color: var(--accent); border: 1px solid rgba(56,189,248,0.35);
+  }
+  .badge.green { background: rgba(34,197,94,0.14); color: var(--green); border-color: rgba(34,197,94,0.35); }
+  .badge.purple { background: rgba(167,139,250,0.14); color: var(--purple); border-color: rgba(167,139,250,0.35); }
+  h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -0.02em; }
+  p.sub { margin: 0; color: var(--muted); font-size: 14px; }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
+  }
+  .stat .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .stat .val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--text); }
+  .stat .hint { font-size: 12px; color: var(--accent); margin-top: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; margin-bottom: 22px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 17px; display: flex; align-items: center; justify-content: space-between; }
+  .bar-row { margin-bottom: 14px; }
+  .bar-top { display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 5px; }
+  .bar-bg { height: 11px; background: var(--card2); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--purple)); border-radius: 999px; transition: width 0.6s ease; }
+  .attack {
+    background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.28);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 10px;
+  }
+  .attack .title { font-weight: 700; font-size: 13.5px; color: #fca5a5; display: flex; justify-content: space-between; }
+  .attack .pill { font-size: 11px; background: rgba(34,197,94,0.2); color: var(--green); padding: 2px 8px; border-radius: 999px; }
+  .attack .desc { font-size: 12.5px; color: var(--muted); margin: 4px 0; }
+  .attack .err { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: #fda4af; word-break: break-all; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  button.tab {
+    background: var(--card2); color: var(--muted); border: 1px solid var(--border);
+    padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+  }
+  button.tab.active { background: rgba(56,189,248,0.18); color: var(--accent); border-color: var(--accent); }
+  button.copy-btn {
+    background: rgba(56,189,248,0.14); color: var(--accent); border: 1px solid rgba(56,189,248,0.4);
+    padding: 5px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  button.copy-btn:hover { background: rgba(56,189,248,0.25); }
+  pre {
+    margin: 0; background: #070a12; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; overflow-x: auto; max-height: 440px; font-size: 12px; color: #cde2ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .kv { display: grid; grid-template-columns: 165px 1fr; gap: 6px 12px; font-size: 13px; margin-bottom: 8px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { font-family: ui-monospace, monospace; word-break: break-all; color: #dbeafe; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="badges">
+      <span class="badge green">TRUE ZERO-KNOWLEDGE STARK (HidingFriPcs)</span>
+      <span class="badge">NIST FIPS 203 ML-KEM-768</span>
+      <span class="badge purple">Poseidon2-16 Depth-12 Merkle (4,096 Voters)</span>
+      <span class="badge">Max AIR Degree = 3</span>
+    </div>
+    <h1 id="title"></h1>
+    <p class="sub" id="desc"></p>
+  </div>
+
+  <div class="grid4" id="stats"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Audited Decrypted Tally Results <span class="badge green" id="winner-badge"></span></h2>
+      <div id="tally-bars"></div>
+      <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
+      <div class="kv" id="election-meta"></div>
+    </div>
+
+    <div class="card">
+      <h2>Live Cryptographic Attack Simulations <span class="badge green">3/3 BLOCKED</span></h2>
+      <div id="attacks"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      Live Cryptographic JSON Artifacts Inspector
+      <button class="copy-btn" onclick="copyCurrentJson()">Copy JSON</button>
+    </h2>
+    <div class="tabs" id="json-tabs"></div>
+    <pre id="json-viewer"></pre>
+  </div>
+</div>
+
+<script>
+const ELECTION_CONFIG = {"schema_version":"pq-zk-voting/v1.0","protocol":"Plonky3-ZK-STARK (BabyBear + Poseidon2-16 + HidingFriPcs) + NIST FIPS 203 ML-KEM-768","election_id":"GIT-QUEST-2026-PQ-ZKP-01","election_id_field_hex":"3f7296812831f3df0c1ccb2823ed257e","title":"Git Quest #01: Post-Quantum Plonky3 + ML-KEM-768 Grant Allocation","description":"Anonymous, quantum-resistant governance vote for open-source quest contributors. Every vote is encrypted under ML-KEM-768 and proven valid with a Plonky3 True ZK-STARK.","options":["0: Reject Proposal","1: Approve & Fund 50k Grant","2: Abstain","3: Request Security Audit First"],"max_choice":3,"merkle_depth":12,"registered_voter_count":8,"voter_merkle_root_hex":"2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0","voter_identity_leaves_hex":["276c5155332509b60c521b934f2644555be6ca8e616857db75fddf6b66d833b8","534f930c5620275a2a5fea1c5a94cb17408118122f8f19013468389948d17e04","5c95855e384b4c3a13158be71e4c07d90ee93cb721333eb66f5d206308f936ec","096640183fe5fa13652d70135eb14d345b57c2446fd572a160106b641c280379","09bbe310229a059a4dd6cf7a34837ba2051ee80457e39d7e5e8f71553d4a6245","2d5feb163ebd0dd43e3a3a36559fc5760310cc6968217d92546fb0e4311067ed","4ceca39b6ebdb85605173c7c231a775b632ba76b470d0c3e51d92d87052c6f9a","101770a4608d8a423934748e05d889d344e0380b16558872711dca300ab75084"],"authority_ml_kem_768_ek_hex":"735818c9935470290ed4d863d10c3daf477499a39405c67816ea076cbcae75da19bc307dd58128c5f5aff3292e64a4827c939d3c987dd8d52337271bef70a2d6bcc47a817ee5595578287a6768c215f4081877881e3454de2423ff8a37d2fca35e350be21521a774c7e4794caed7a565186e43878d9d777836051795f9038c825d63d30a3fa6a5853344ee0706890b05b3029e82c36c8af3b4d7341b9dc2895b8314f9f32fe4813b8772acd2aa4535055fc981c6a15c7d76592480f44c9776b67f8c5ce8aa37b2baaecd2a01e2271432ba6648c7bbefe8621b2b11ee9c4a66a4698e29c2545404159200a03a6c10a315e45636bb82c115b87cafdaa74115930b4464bc5b8d83da5fd4ecabc490202b5792bf0090522ba1d77c8a42c2950b95aebaf3af1510c2906217351560f684be53d3649197c683851169d42820219e07dc5e26d9076f467533c2bcbab753e9d1c9ee4402baf56e9bc652315c1febd553e3208f9282ad5b0777a382940d35cd8dd3868766c6a1508ee6556326648d1e6a5faedc41ed4b4a3e02a188759e18575decc4ae34787ae5c0a46889cd45b7447151ce14a3a2dcf5412cb83a548b7c22310699c878ae9061dc395695820c7b6580c4b413ab80ab8bc247e5e51697c35b112a82e5e32022217627f82faa5485b95a37bb560f61ca11e25b8bf1c0bd43864795a612ed045f6c37bf21b9cda58c9d30a3ad4ba9949166bebc72bb9bb53b9a69605ef68b61200506873d1ac1679862918c136e98d020d88a8828168f63e404d045651b89a4d78a91c7d54dd0602ae9943552953455896368db832e2351ef041666370f81d672a5996eb672b7a4813800889de4d8880bb4b0ad8a793872b04e675e4f0cc40d889958660e1442c4ec606f3718c30c702bbeb52a5d7186d5236fb3861c9f37b08e94b8d520384047b6faa04ca9416fb81675840c9c4a27844d8a52757160d261113e907dca4731dd2b69518845d665172c595b91f9ac04260ff94c8a320cac8500713db9ae06975db0221ff89bb748a241df188f91d84afce46e23c586c3985cfa317fb28c09683c87ab366f8d4c77cc807368b1423ccb5dbeca573a8a377c24b8602a675fa36477da8b230a6f4994c4f71135a9421cb933835a721f0ac627fbe79247e17947b64134349474e43888184aca5bbbbe4a945c93b81e77996da3ab4041b5000b08509079ddb4a544811b1a58c0a5e6b657d1aedf923afab05f74209bec0699023c857a5a0f922b7e21605a71c0821a3bc5ac754120c7b761ec9382eccafc29041f189aa361a380ba5f8584cbeca805c8a17f970262f46010f6dbab7211a0b9a842dd4cbfa3e3bb857304786c2be6840d334c8bb6b833b231513d747694616c36e9681e79854d3c4dd08b542ed7407171b711932819a6c68e9243f6530ae2614715cc25e06c61f638869fe6b826aa9ffa971b40e066e8ec02e5ecc230d2af4009008efc4a3b197cbdcc0933b88b84551fab316fcf945eddd369c0ca932f781e6a579de99550f47aca4b271c4e46c2b335bd403892418520642c1a59e2a3e8fc5d3d7c9724c7ccbae291b2bb5b3bc69453ccc81e0599a9e222ecf762218b3400324db4a18e35b297093ce56823f612c4c99895887cae648a0b126dc6c6928e76060fbf713e78ee91","authority_ek_size_bytes":1184};
+const BALLOTS = [{"ballot_id":"ballot-01","election_id":"GIT-QUEST-2026-PQ-ZKP-01","metrics":{"ml_kem_seal_ms":0.37579999999999997,"stark_prove_ms":156.3759,"total_cast_ms":157.8313,"trace_gen_ms":0.3092},"ml_kem_encrypted_ballot":{"aead_scheme":"SHA3-256 CTR + Encrypt-then-MAC (AAD: election_id || nullifier || ballot_commitment)","encrypted_payload_hex":"af69f457d1ae70aef853f97e6ed05545c6d7e3f1abed6e8aa0711784f180abb9b7c4f7aa","kem_algorithm":"ML-KEM-768 (NIST FIPS 203)","mac_tag_hex":"8b18c9c84e00b89d49fa8be5032d381ae2b3d4ff4fa9b6b03817267016a66977","ml_kem_ciphertext_bytes":1088,"ml_kem_ciphertext_hex":"5ab1b675c2b72c8e63c047f7e8a01ca35a3388f74523d33321b241a0c751f1c86e1c4f79b2cc6c66c52d3aaeaeafc62203a11e40a7d380ded7424fe25307bb069b7d4c66189b225cda400051431ba2b91313599376793badb3f3df4b674ed72cccfc03fed0e8f7d5eceec6b1c9372c3cef84ce7b5e8a5bdc97a4ab3c6253fbb0cc60c5a1829162447fccbb00c816ba4cc2705de21c0deac7ac3a7d0a6109bce585b0b5acd4855bc6abb5ac1c731f637abc423c238c0dd2fdce84b949348d735c2573fe37eba920287fce2bd2cfe24fc0a1c4b6dd864a6d81714169b703f1e4bee9247683aa31f6c5c1f3c0b0b9db4e0339e14e4961083b7e30155378c2a4cc03686642fb961d62fa5cf8e5a2f8cb8829de46609daf27726644b19749afc36f106100ee4f9f6a67560f01326cfd45f3be9b05c66b5b411ef9831aabf42e2ca440e7f541247bd43a107e21e3e2343db49b275222ff4005c921e98723d3510018b27ba1e314dd837f54a46e14606f8e0f31f52a48b3c1ae75608364cae60f3a91907f67753520fecda97e6a95b1b27f76b8142b51cc1c69f1da2369ccfe94901417bf3fefda62c5e6cd0f3e8fa9b7081f503e32a49ca52afa9e0fcf994f7a3e1641659ab32986775eafec67070eb7a9b3ece313d88654555996f72e3c1e6a1d99c3e203063470e0beb3e645dc52cc4ce5fa7353cfbdc8feef267e2e334772bae9b43a527b08e2b8dfcad7095ae3465a720f712c2d4f428d85aca0a8eeb54a35e3ce2fccfa33c4dfac27fdd654218697051c4734186d713d3dd416a8b52f63b4f9f7fa3c864faf88bede995421e77a698037dde4af4628d03bcf7d59510f916c57b6da3a97e57d417de3f31ee90177d6f4ea771cbfe9a54f259bcbf3a71962b4666b5102aa89191e19ae1785fa0a1f85b779407f3a84c502f3e86ab2f7e347234d8cf90b5f88e7cbd5a7de6e2701980c077af9af9a9dd4bc076e06901925e33471b26170fb873bae3581860682d2d271a995b35b6de73bb22b510e93425ec589ba4298cf1cf3567182951d0d8ed3810ab439881361c9dc6cd7e47b027b115f7e659d2c2c68a5d7cbe771061d03b04b2bc6a49527d18d23df2d4d09aeeb9d205a4f564776a08fc380c7aafee4126c42e7e2fc379e526ac837023bdbd7b244d789f6e2a6b6821f4b7ebf2ce394cf5ffae8d02402d7ef3f5cd59e592b28019933efb501ee486f65f13b4db809b7b98bb3f8cea2855976a860446db237eb81218f7827144be4106b02906c4b0c927b30930c2286f0944779a48b1087576169784d329b5b98e3a0982a662c682cbfa423a17ad07c5035873356eb6eb40a88f89da7b529efa867224032fd5d6cd736952a95519a781d102e86e001968b09acbefc7314e39caa00498bc0ae0f5ce190b2a2272ce75fc845755d82f5909300b709ab03abc2a979d7afb5b36fadee285417a04f601bbacbcb6b0c551dfd407b3e98e8976330daa75d4dfa89d388d2a4df5b0a7be7d9597ab7ad2ecdc82fa4204c3980977fb23e"},"public_inputs":{"ballot_commitment_hex":"1df824e1675817b44396dc504b0a57941de030fa56b14b1c717d1e3702169f71","ciphertext_hash_hex":"28d62d4c12cafe521ccd93b932c7ef79","election_id_field_hex":"3f7296812831f3df0c1ccb2823ed257e","max_choice":3,"merkle_root_hex":"2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0","nullifier_hex":"640b625b62975a75111d12ba04008a520f50917b05f9f09129d9498306d8ee37","receipt_tag_hex":"181ed2f64d9d385b54eb208a623d4a2009da31ff08047e20001fc9ca185a7f00"},"schema_version":"pq-zk-voting/v1.0","zk_stark_proof":{"field":"BabyBear (p = 2^31 - 2^27 + 1, Quartic Extension EF4)","hash_function":"Poseidon2-BabyBear-16 (RF=8, RP=13, S-box x^7)","max_constraint_degree":3,"pcs":"HidingFriPcs + MerkleTreeHidingMmcs (4 random codewords, 28 FRI queries)","proof_bincode_hex":"0100000000000000398f1b28465bd75bbfbd2676b3ec5145393c984ea0d03215126ff6023e826936...[83665 bytes total — full hex in ballot_01.json]...4b16ae66eb7a3222000000000a0000000000000000000000","proof_sha3_256_hex":"e9e3c63271a1321ed723ca456fa6fbe43c19635f12ec2dc6adc54e9a7d2fd760","proof_size_bytes":83665,"proof_system":"Plonky3 Uni-STARK (True Zero-Knowledge)","public_values_count":41,"trace_dimensions":"512 rows x 85 cols","zero_knowledge_blinding":true}},{"ballot_id":"ballot-02","election_id":"GIT-QUEST-2026-PQ-ZKP-01","metrics":{"ml_kem_seal_ms":0.0637,"stark_prove_ms":128.7535,"total_cast_ms":129.2567,"trace_gen_ms":0.1108},"ml_kem_encrypted_ballot":{"aead_scheme":"SHA3-256 CTR + Encrypt-then-MAC (AAD: election_id || nullifier || ballot_commitment)","encrypted_payload_hex":"d0b1fdaeb5e203ea1ae84079dff3651d5b5b44e0c11fda738d5572ae8743e5e01dcb2c26","kem_algorithm":"ML-KEM-768 (NIST FIPS 203)","mac_tag_hex":"2ba6c324d27f67e3a2f1600b784d600d7593a14f19fcf3de76d5ab4f47574554","ml_kem_ciphertext_bytes":1088,"ml_kem_ciphertext_hex":"cbecce6ca95411609f691762193f69f80089e8296b9dbc6bfd870afc5cf49ac04644430a33939b31ebbe7ad1fbc2b46ccdc5dd55b51eea6e93030dc6b351a4462204781d56e6cf3fd094e46104d3446b7ef881f5151ebeecbeb6e2b5df8a85e84742d7bdfc446c53275bdb6ec01e85b4e28450579ea2cbb0b5dcda2f82a48d1294733f05cfd9cc3cbd2109826b358cb61cdc62c7ad062988f23eaf3f16ddb325c58c606afd03ee4c99f89cf736206318d939df960b4f260247371714ca3735e5c91d6a5674cda030c9d860fc14218169000e272a610dcdf45f5e73bd6f1bd0a0b3ad37060712878bf9be1802673d9ee863b6abb572f1f9093887f94ecdf9c79fb9b4c99d59fb237deba3623a0736e89fb48ce3d83c3fdfee441c16385f9b11a6d3980e134a8751eec792fbd262509768e69692ea0e5a4d1a5491ecd5787eb437c997d37271274bf45ef48deed212ca0d774f355f2721ac5869827922c3b1ce5ec30a00e46fe5e6e704920b45431588181d2ac99dc8def877e1521d778197c38e8be2a25a06772ed8fefd497480f494691444e69b8b85005ac00a5a867c24e75e41453a734488e4fab6f661464ead39f2d83a7a31b1ec8c82d43ff4c3a272b6f911c42b40ab28cf6df867a747f0ad9e7b2cd8442996867ad1a7d4f8affa60f942da90374e944e54a316c970a17c9387dbcda9a5c5ebc46e6df3839ab4b1f3eaa29ca1d11de99a03eb5c3219d029baccab47a3da8e1916d504c80f6f220c98286b054a6fd83228a61c4452eea752bcd9d534c0453d9bde9fb25dddbe757bb58b7c5df9809b17fc24d9314c6d8231e1539267680b4bdb014cf70b0000e7ca3cdab839ade6621e060346c4ae05a4e4b7fac4e1ebbcd0554abbba3f3d88474cf64c05187a8d4f423d9d58dfc5a38f2087979a43e24b7476712fbda19c693f9f86f8ff7e40701c18bde179f697a38f67195dc3c951408683cb26078f267689f653a5c3c5e0e0210e56f2e1150c7a35c1f69b72195ab6f2d8eee1bb9e736e666cc138764e34a698b0ea33a84ad734a5f44a8db46498ca4350bc45b956112595f0266aef9d41d9e5691931de8af967eead82cb039bdda2ca2653ba94eef9dbd22f10756273ba926f3735d2bbb7e18b8ee609aecae6104128ac5eaa803013591f1bf4b478e997c0f17402eae2cde0f77179b77331f07cd23730b0076aafabd658e8bef661b8c9892f4f5d5222c45d81f77bbd5fa5bcbca27f4e97050c91ca42328956825442a105c67760b0878645c8362e9965fe35a3b445625b929c48b346227ea932a4b8c293a53bca9ee8d69ff3c4951412895d83e52426e32d8937b49b5d49d9ca407f40c6c3881328bc1e2fc429880d0d17df389d0ab9b2e88da9185f91e7374655a14430df910ee5f9238f9a74be7daaf84293ec49ecf512c349a58487e3c6cfcc259fa222630c24a3c491ac8acc46fb8cc77f6fedbd9116e828711c66678eed61091c6d0d25088a46fb8206747ee56b798a2af406accbd8bc27e9e173abfff355"},"public_inputs":{"ballot_commitment_hex":"1186269826341f5913177ce0003daf9427d14afd636cae5a57cd06b567a7f414","ciphertext_hash_hex":"0dddf34739767c803b06d17b1440ba28","election_id_field_hex":"3f7296812831f3df0c1ccb2823ed257e","max_choice":3,"merkle_root_hex":"2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0","nullifier_hex":"21dcf59e306809bc46c2e0d3552b93c236a564763c72c1bb2d31b19425307ae5","receipt_tag_hex":"772d9c05774e54f50244d20a4151265a30e7442a33ff0b9667d535f37746786b"},"schema_version":"pq-zk-voting/v1.0","zk_stark_proof":{"field":"BabyBear (p = 2^31 - 2^27 + 1, Quartic Extension EF4)","hash_function":"Poseidon2-BabyBear-16 (RF=8, RP=13, S-box x^7)","max_constraint_degree":3,"pcs":"HidingFriPcs + MerkleTreeHidingMmcs (4 random codewords, 28 FRI queries)","proof_bincode_hex":"0100000000000000439acb684a700a649b4dab57f9efbc42efdc1e13d2d15e40c7a86752d6dc190f...[84721 bytes total — full hex in ballot_02.json]...439c324f144b304dfeffff0f0a0000000000000000000000","proof_sha3_256_hex":"96876beb2039cbca5ec5d6cba55cb029b7f0f3530fd59a9785a75c0b2a43d2a1","proof_size_bytes":84721,"proof_system":"Plonky3 Uni-STARK (True Zero-Knowledge)","public_values_count":41,"trace_dimensions":"512 rows x 85 cols","zero_knowledge_blinding":true}},{"ballot_id":"ballot-03","election_id":"GIT-QUEST-2026-PQ-ZKP-01","metrics":{"ml_kem_seal_ms":0.06830000000000001,"stark_prove_ms":128.9247,"total_cast_ms":129.4253,"trace_gen_ms":0.1176},"ml_kem_encrypted_ballot":{"aead_scheme":"SHA3-256 CTR + Encrypt-then-MAC (AAD: election_id || nullifier || ballot_commitment)","encrypted_payload_hex":"d8df78e5e55bead1bb8e6f4801847fcf06b022b1510d12e225a77e9ef30924d14ade4058","kem_algorithm":"ML-KEM-768 (NIST FIPS 203)","mac_tag_hex":"455e2e52ba05a11d68a68ef3ec092aa4a494dcc07094ef8373d4028f8f5dc547","ml_kem_ciphertext_bytes":1088,"ml_kem_ciphertext_hex":"8d9f8ad8bfea0ac964ded4db97a2027826924ba884f4f6a80b7540172a7382ceaadc8b6d55c688da1911d7ce581935385015d102d7d37eee18a71c53a9d686341517102b7fabf64464c5ed28824a660689ce739e9eceeee457be016d254bfee90ae6c278ce5b86b88c3ca38e1d883916658ca3638f08f97bf1c363fde3632cdf6ba1f29b261beaf831b2772295db965b9163f0cd38883f6bb3a51221adc0356675db34b0740ed674f5ab118d025a5fc9e534b9d1307d7fa3efaadb94a86d67b051bcc06f0d8cb5c29465924787c78b6643fb2c64de5889a190fb7807db92e9a088b47f5fb82975790b3f46e9f709a8ce84fa9daf373ab67d4d1579011cd18e1957542ae599cd0997f811950b2377927377b77ed4a428c75b83b9978723460d51427260db1b493f48548d8e998787e8e8ad5de49851b31b31110f37e85ef6f13a560f50464c80e51c5d19d31d401aa00b5f4ac5568252d4ffe5daaf0adfb69ab9c0cfe33f4da6b7b5a24a1709b9f65762fbc4460762ff0abf935e8370cc8d37f630dc8ca4713e8d76d33284af77f4e63443bbb7cf7e4ed64c7a6b90a1a789c2217ab52ae8637565d686a067c5dafbb4891792a140d9871121028ff51b6428a3e95a69460bcde359ef57798cc9774e86c5f0ce7d9c1608d3e41267b1cd488f95648563c72bacb25a824070c3232e1623b92c4c5a3234702a607fb95d00df3e95ab241544e3c491ef7c8f53d152954277dfc84a2ca632e8bf36bf34eccb6554c463442967f0a8ed8772692781a990483ec8214501e7688371ea24176da90c26fc89eed98f5cecd95e71461c7a542f47735f6523394e48bd9ae24279d5327b1dced31116d487f6714a5d9dc6a235ff3842b604d9cfd81cca962ac98368c06e36ddd4409c5dba08492982fbc5d07dbe8f04aeced83774602ae0872f8bc0eaa0b3a8483bf3cddf7197a613d9384d09864d3e0c5b302b44d830d280ba5f7579725118a18337e728370f67879ff36c97f809563522eaef845a9d6f5a8fc5a06cb72bc54cbd54fe38efbe0b371ce21f559125dbe36cfd11f7c4659a1f8fc76844c22830759611ffeb1ac89668b25d78c79c306cc532d19a177424a410f2b63689724b1c5710ae342702786ab21946fc4ea5918f85cad20d04f5676145588116859d943058f5d7ef21aaaecd1907cdbb871ee7cf049e6c8147f3a4a062ed783dfd0c93bd2c625ed5b7499593525ab70136678e8cb38bcd852b9cef2158793a7c2ece3e0bf88d6de12f07f83279d3b3802063e2fbdf84bf4f72630c54d82ba9712725f3d85d3da0b0284d44b0b70d029afd23e352171d6473970af21fff9ccea40359664b9b4e4bd39a95e60b5282ff1249b94ee9ae41fea2ff39d8d436ce5da65dd431fc299b474bed6c17e1a62013982e57fbe38e222f2263ec82f1d006e4e67c2f4c737c6a2c275f17f0c9045282d18a547451ee0e365fd65c589386a1b5da82210511f43d042113eeb35f14e819911ba66125ae0db346f9ffeddcb4ebb6d903f3c9bb1f"},"public_inputs":{"ballot_commitment_hex":"2ed666733021d26962fc41c15033813b62de8a64557fd4ed247491795531c612","ciphertext_hash_hex":"263aae733b79efaf2c27cf112e439bf4","election_id_field_hex":"3f7296812831f3df0c1ccb2823ed257e","max_choice":3,"merkle_root_hex":"2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0","nullifier_hex":"49549aff6c6867a3109e985a6f03c7c50b26b36d59fc98da393407a62cba8b80","receipt_tag_hex":"11070d2d68429fe64b0c722b3280a3cc00a56ddf5e49d4d83bdbc5b3066d8241"},"schema_version":"pq-zk-voting/v1.0","zk_stark_proof":{"field":"BabyBear (p = 2^31 - 2^27 + 1, Quartic Extension EF4)","hash_function":"Poseidon2-BabyBear-16 (RF=8, RP=13, S-box x^7)","max_constraint_degree":3,"pcs":"HidingFriPcs + MerkleTreeHidingMmcs (4 random codewords, 28 FRI queries)","proof_bincode_hex":"0100000000000000d172731cc7642a17fbf28444d8effb084063bd68338a44377248d1471b7cfc64...[81329 bytes total — full hex in ballot_03.json]...6241d44e926c6153000000000a0000000000000000000000","proof_sha3_256_hex":"e76042644a0e469e2003edad8eddf6d6b16f7a2f2dc06568388faf45c1a32a13","proof_size_bytes":81329,"proof_system":"Plonky3 Uni-STARK (True Zero-Knowledge)","public_values_count":41,"trace_dimensions":"512 rows x 85 cols","zero_knowledge_blinding":true}},{"ballot_id":"ballot-04","election_id":"GIT-QUEST-2026-PQ-ZKP-01","metrics":{"ml_kem_seal_ms":0.0658,"stark_prove_ms":129.8345,"total_cast_ms":130.30259999999998,"trace_gen_ms":0.10060000000000001},"ml_kem_encrypted_ballot":{"aead_scheme":"SHA3-256 CTR + Encrypt-then-MAC (AAD: election_id || nullifier || ballot_commitment)","encrypted_payload_hex":"c2d8ea777efb5c4fdafe69f5f81c8c95ae07ac2f39eeb1f0453aa78ec8d292308194790a","kem_algorithm":"ML-KEM-768 (NIST FIPS 203)","mac_tag_hex":"a1bfa65b63174433ed0683482d65b3362e5498b130967f912cda6837a83c0b96","ml_kem_ciphertext_bytes":1088,"ml_kem_ciphertext_hex":"3d4660dd12b0e573b982be3bef069a80b2b421635c5d693dff97d4c9b5eea9eb3a58d265fec4b01eeddcc11b6aff2becd25a5afb802634287111e9eafdce41b26d12fd92abfafa09404a8c81770c60f07a230360833455426b5bb304a22eff8a7cefcc48e03b01c3069deb0f63bbb6105ec60b2790e61faaae400bd3d025e5cbdb055e2865439587bf164f0bf27d87aca9960039c44f9c8fcc1405477cb494ac10bec60e3ce9c1a71b4d38d6dcac160b32cea92030bc4e1c15dd088ade320ab2d26be640804de6b0af5a356b1f967a21fbf2b26a07adaac1591fb532c8592f03254aa16525cd4ec9a1d113495c8fcd030f46d0b3bacd742f4bfe41f36fdfdd96d449b7f33f738996c8717620442f1c363a7e2fae10eaf676bae654059bcf619d7b734e594f06fb17290f71b4a76aacc694f50b9e964e8cfa95372b00f8bbb54ecf617895cd38987fd7fe635650a03d5f3837bc627048c93d615fa9eeafac3c8248023f20ce3815b9adc5f96833e70fa4d73a9afb2ac6f96e8ec49ae5d311a22b97ae67e37e529b23f01680be0b0459e5720fd452e9d24f65b3a594e35636b9218d71a418a9bcbeffac5c020561a802bac2c2762c62f319895d51d12fcedd75f53033dfcd405dbb75c15e6b28579d238fdf37e94f6e3bf74cbb083e13b1c7e644509260b64e19945b9b668b511de60d89c4faac03641e7048566dc0b05e7cec283b5102d490811a4b32a14d0acb240267cb9452ff2c20736a35d456b023ec9b6c927662e0848b77cc2e3a21215568046d72d2a16a92bd13cdcd0dbf06550321b36a976d0707cec21edc608306cc8a806c4e4600c7d90f0e343e13b26252ec424380f70e3ba038d2d1ae54e0db29604840623d146ccf5277245210e4682687452132b5467e7ed318f09f6d5e2828a1f8bd336e2a7e88ce299212f7a0c3465adb4d927e59c773fb6ca32ce9ccc5c1f5321d616251eadd38ef95fc8c522b0d04d19285def7f70a4661b9ecc150031c746c3546abd23564011f8ce3c5ae58d984fa016c4c9119bdce5b8181339c6c722c20ae7095e9807c7cf3e1edebd3ce72040d172cdc2aac6eaf0d02a0470c99263ff225c34dce1c858d667afa750d94e989251af154364a5b5bff5d782b65e7dc2daf7b7c5592e761bcdac596de538b1e0d72586ad9bb3a6060267df80a95635dbf83595cf7231bd7b736f97445aeea67ffa806d85f5b10cf9f512cf282f8ba25968bb48c401064dc83c4a1b5dfdda91dd0432b6dd35f8d064e4fa80f4a67c2fd74308198769beea83aaf56bf35eff8007cc20d19b9c4936299ea647abc7ed335c925bf5e330f3887eb61dde59d07dcd1e6dfb0931f2e2e1c1b642cb089c98dd954d2c69d67dbbeda1d9e2a78217380280078ea53d11d1caacccffa684a0937a6441cc77594dcb4082c3683b7f7d4c0b40ef804e66bb1f3943ffd12fd3540650d36cd2e99c94a23bbb79538cfb56e929f6d90dea335453478392d8f6586798b381e304248f0e76aff06f216ac6861c105952f2f"},"public_inputs":{"ballot_commitment_hex":"15b8e0b1519808642b27142e4d747e921ed7ddd870b62d3c60fa686516026cd8","ciphertext_hash_hex":"09e7aa3a23c736c03248203300f5821b","election_id_field_hex":"3f7296812831f3df0c1ccb2823ed257e","max_choice":3,"merkle_root_hex":"2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0","nullifier_hex":"271e4b20778a879a12136e393c9fa77f113f82f93e8c9097152c8ad12b3ea1c9","receipt_tag_hex":"513e638a5aa375735cf6e6871195b75c66d146eb7493880419e1722b59419a74"},"schema_version":"pq-zk-voting/v1.0","zk_stark_proof":{"field":"BabyBear (p = 2^31 - 2^27 + 1, Quartic Extension EF4)","hash_function":"Poseidon2-BabyBear-16 (RF=8, RP=13, S-box x^7)","max_constraint_degree":3,"pcs":"HidingFriPcs + MerkleTreeHidingMmcs (4 random codewords, 28 FRI queries)","proof_bincode_hex":"0100000000000000bf3b987128855232790b761016da05460ef8cb31f44f8a03d519713105957005...[80273 bytes total — full hex in ballot_04.json]...3e44ee5ed1fc2038000000000a0000000000000000000000","proof_sha3_256_hex":"be5b0c29fcfd8a7190f58e706cdcedf66b909b40021bf1190fc39699a8cf6334","proof_size_bytes":80273,"proof_system":"Plonky3 Uni-STARK (True Zero-Knowledge)","public_values_count":41,"trace_dimensions":"512 rows x 85 cols","zero_knowledge_blinding":true}},{"ballot_id":"ballot-05","election_id":"GIT-QUEST-2026-PQ-ZKP-01","metrics":{"ml_kem_seal_ms":0.0659,"stark_prove_ms":163.9947,"total_cast_ms":165.0212,"trace_gen_ms":0.0558},"ml_kem_encrypted_ballot":{"aead_scheme":"SHA3-256 CTR + Encrypt-then-MAC (AAD: election_id || nullifier || ballot_commitment)","encrypted_payload_hex":"093441213f4f311e17693cf42076a13d9c7f3e544308561b0427f0f02a1370215e174df2","kem_algorithm":"ML-KEM-768 (NIST FIPS 203)","mac_tag_hex":"d9ab937059636f2420d330c0a2966aae4d6b3e13da60becefc44089d20748360","ml_kem_ciphertext_bytes":1088,"ml_kem_ciphertext_hex":"7fa6566c737d89c41b35f1ceaf83e783649a4224519aeb294dbc01dcc459e1a5547c65c9fa267d667e50da56a36a589d8f6e72385409ced207233d468b7ad5961226d8fc6bb1c0067fecd42281ca4b3378a4a478fda300e84f303dc91c3b68b7f8e4d107161aa13be70cab4774acb6cf0b6f25cbae5d27ece82326c86ebba9ca4e9bdbb9f1c7f35bddea95c35bb910ab3e53b7a72d9ac5cb55f0d0579ea8de394abc90a58979c8867b9cddd7216d601f580469190e7c917f203fb84482e88c31720fd91aa7f012966f75b150db19cc77f9f664397fb546ff22d1936ba88fdae9b9ac02a77d984a27d2be32a53456700ccd483115bf12745d8429b307a788fb059966c44432dd9afa8326084967988215595941dc2db41e26cb9da85c3cff6065002b8bfc30ac5ee4390b8141c4c1f5e8a1545b1f0cae0c92399ccb5836c7c164e18c29858f6c0fe15a1a74ed617120ba4bb3c7a7a08878ef9377814a79a70e7fc4364a039f5f34aabbdc77a625474328724790318f7a03c58e8b468df7f878b58945d1ed386b54057c9250e70149207f15af67be41d0beceb31246c5a9d9e12a932228c043f55896bc4ae5233db25319e89cfa7a34887c428f045e892cd510bfeffe13b9f9cc8398d86f77012095879b51f964358445d6ae9217bc4d9dc2e2476b733809e9dc699340248736fd03704540ba381483d6a8e65a0e18471552c0d4e3d0290ab2ef6a96beb31172240ca34aa11c0cbe4565458caf0cccbe984160950807671f39057411c2e86cdd00e949be5858f1285d2d93b900c0a617128770ae2030adbcf5f1f8aa164e728978ccf7c61a1680134b7bb1fc387eca6939ce19e6f4da9099c08a68941007855d648928c56f3290a7c094a938e9d67b242127a945f114e8d158d4dfcb0e66b83ab2d88b1f28702029b176831c7781998718ed52e4e29208b0ac4aebe133e2c64bf4c58c6544c3acd653c3ca13beabf5cc44160a3bc303901daf13a663ba1d8c3c19abb1fcccafe61220b90cb56aa661479dd03a292c0341b8fda51deac6df4e30698ed4a87a30997fc3918da85abb0a0180e48638c24a2f0eabae1f927907cbf8e86743330b53cb57341e2d9a395308a303007d4c3eae9edd7d18ce1f4fc1a70f247747d0084bf0d61083d5cc77794776522575ab1ad5f48cfdb8a23fc7ccc83fe0294a5d0ed79e6e0940b84680541b09f07b425b3c645f2c09874796b4a216768ab0b4669318ed3ed3f90754e9dca429c05e405da6bcb6d9766c29d2d23ee3698220319e653d06b2ac0503a8c3ff0e2a7560ec8d72300500774658c9b838fd58fef3821a0144f73fd6f364af347c4b75a4da8940a333be82ac73a8d755dac5a962dfdba274cdeef655622b4b13a5782084ad11155027b5a5c53b565994e743d666536ce640b5190352b497beaa7b98e253a8e5da01e86d12e63f32f3b1806dd1e0d023238c221840745dd3c761bad11eff8739eec82809ddaf2c3d5d9b3cda434516943a5f924632ce02b90abb7059375ef0eb2a"},"public_inputs":{"ballot_commitment_hex":"59965a691a4aa29b6f88fc2071f168200b4d982a6c0246fa4cf74ee76a669ef7","ciphertext_hash_hex":"19a142ee20f352e735dde1a50428566c","election_id_field_hex":"3f7296812831f3df0c1ccb2823ed257e","max_choice":3,"merkle_root_hex":"2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0","nullifier_hex":"1161e770385005f7725e40205827250172493af557dfb38a6ad15b8b2b8e2145","receipt_tag_hex":"41d24b026d1c6c2658530d59763faa8d43ef79b8332f7d2a31560d7f6c470f45"},"schema_version":"pq-zk-voting/v1.0","zk_stark_proof":{"field":"BabyBear (p = 2^31 - 2^27 + 1, Quartic Extension EF4)","hash_function":"Poseidon2-BabyBear-16 (RF=8, RP=13, S-box x^7)","max_constraint_degree":3,"pcs":"HidingFriPcs + MerkleTreeHidingMmcs (4 random codewords, 28 FRI queries)","proof_bincode_hex":"01000000000000003be6d85fd97a2c58edc99853f716b071066c1a76938d5900f28cfb502a876838...[84177 bytes total — full hex in ballot_05.json]...0927036390dddf12feffff0f0a0000000000000000000000","proof_sha3_256_hex":"507070f8c4ab6e728b4224e3cb66b83776949e62516390d537dcf790314abe64","proof_size_bytes":84177,"proof_system":"Plonky3 Uni-STARK (True Zero-Knowledge)","public_values_count":41,"trace_dimensions":"512 rows x 85 cols","zero_knowledge_blinding":true}}];
+const TALLY_REPORT = {"schema_version":"pq-zk-voting/v1.0","election_id":"GIT-QUEST-2026-PQ-ZKP-01","title":"Git Quest #01: Post-Quantum Plonky3 + ML-KEM-768 Grant Allocation","voter_merkle_root_hex":"2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0","total_registered_voters":8,"total_ballots_submitted":6,"valid_ballots_counted":5,"rejected_ballots":1,"winning_option":"1: Approve & Fund 50k Grant (3 votes / 60.0%)","results":[{"choice_index":0,"label":"0: Reject Proposal","votes":1,"percentage":20.0},{"choice_index":1,"label":"1: Approve & Fund 50k Grant","votes":3,"percentage":60.0},{"choice_index":2,"label":"2: Abstain","votes":0,"percentage":0.0},{"choice_index":3,"label":"3: Request Security Audit First","votes":1,"percentage":20.0}],"ballot_verifications":[{"ballot_id":"ballot-01","election_id":"GIT-QUEST-2026-PQ-ZKP-01","nullifier_hex":"640b625b62975a75111d12ba04008a520f50917b05f9f09129d9498306d8ee37","accepted":true,"stark_proof_valid":true,"ciphertext_binding_valid":true,"merkle_root_matches":true,"unique_nullifier":true,"verify_time_ms":7.7427,"reason":"VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"},{"ballot_id":"ballot-02","election_id":"GIT-QUEST-2026-PQ-ZKP-01","nullifier_hex":"21dcf59e306809bc46c2e0d3552b93c236a564763c72c1bb2d31b19425307ae5","accepted":true,"stark_proof_valid":true,"ciphertext_binding_valid":true,"merkle_root_matches":true,"unique_nullifier":true,"verify_time_ms":4.7981,"reason":"VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"},{"ballot_id":"ballot-03","election_id":"GIT-QUEST-2026-PQ-ZKP-01","nullifier_hex":"49549aff6c6867a3109e985a6f03c7c50b26b36d59fc98da393407a62cba8b80","accepted":true,"stark_proof_valid":true,"ciphertext_binding_valid":true,"merkle_root_matches":true,"unique_nullifier":true,"verify_time_ms":4.4140999999999995,"reason":"VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"},{"ballot_id":"ballot-04","election_id":"GIT-QUEST-2026-PQ-ZKP-01","nullifier_hex":"271e4b20778a879a12136e393c9fa77f113f82f93e8c9097152c8ad12b3ea1c9","accepted":true,"stark_proof_valid":true,"ciphertext_binding_valid":true,"merkle_root_matches":true,"unique_nullifier":true,"verify_time_ms":2.7361999999999997,"reason":"VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"},{"ballot_id":"ballot-05","election_id":"GIT-QUEST-2026-PQ-ZKP-01","nullifier_hex":"1161e770385005f7725e40205827250172493af557dfb38a6ad15b8b2b8e2145","accepted":true,"stark_proof_valid":true,"ciphertext_binding_valid":true,"merkle_root_matches":true,"unique_nullifier":true,"verify_time_ms":3.7651,"reason":"VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"},{"ballot_id":"attack-double-vote","election_id":"GIT-QUEST-2026-PQ-ZKP-01","nullifier_hex":"640b625b62975a75111d12ba04008a520f50917b05f9f09129d9498306d8ee37","accepted":false,"stark_proof_valid":false,"ciphertext_binding_valid":false,"merkle_root_matches":true,"unique_nullifier":false,"verify_time_ms":0.0,"reason":"DOUBLE-VOTE REJECTED: Nullifier already spent in this election"}],"security_attack_tests":[{"attack_name":"Double-Vote Replay Attack","description":"Voter #0 generated a second valid ZK-STARK proof with a fresh ballot nonce to vote twice.","blocked":true,"cryptographic_layer":"In-Circuit Poseidon2 Deterministic Nullifier Registry","verifier_error":"DOUBLE-VOTE REJECTED: Nullifier already spent in this election"},{"attack_name":"ML-KEM-768 Ciphertext Malleability Attack","description":"Adversary flipped 1 bit in an anonymous voter's encrypted ML-KEM payload while preserving their valid STARK proof.","blocked":true,"cryptographic_layer":"Block-15 STARK Public Transcript Ciphertext Hash Binding","verifier_error":"CIPHERTEXT TAMPERED: ML-KEM ciphertext hash does not match STARK public input"},{"attack_name":"Forged / Tampered Plonky3 STARK Proof","description":"Adversary mutated a byte inside the FRI/Poseidon2 opening proof to forge an unauthorized vote.","blocked":true,"cryptographic_layer":"Plonky3 HidingFriPcs + Poseidon2-16 FRI Verifier","verifier_error":"Plonky3 ZK-STARK verification REJECTED: InvalidOpeningArgument(InputError(CapMismatch))"}],"avg_stark_prove_ms":141.58,"avg_stark_verify_ms":4.69,"avg_stark_proof_kb":80.89};
+
+document.getElementById('title').textContent = ELECTION_CONFIG.title;
+document.getElementById('desc').textContent = ELECTION_CONFIG.description;
+document.getElementById('winner-badge').textContent = 'Winner: ' + TALLY_REPORT.winning_option;
+
+const stats = [
+  { label: 'Valid Votes Counted', val: TALLY_REPORT.valid_ballots_counted + ' / ' + TALLY_REPORT.total_ballots_submitted, hint: TALLY_REPORT.rejected_ballots + ' attack/duplicate rejected' },
+  { label: 'Avg ZK-STARK Prove', val: TALLY_REPORT.avg_stark_prove_ms.toFixed(2) + ' ms', hint: '512x85 BabyBear + HidingFriPcs' },
+  { label: 'Avg ZK-STARK Verify', val: TALLY_REPORT.avg_stark_verify_ms.toFixed(2) + ' ms', hint: '41 Public Values verified' },
+  { label: 'Avg ZK-STARK Size', val: TALLY_REPORT.avg_stark_proof_kb.toFixed(2) + ' KB', hint: '+ 1,088 B ML-KEM-768 CT' },
+];
+document.getElementById('stats').innerHTML = stats.map(s =>
+  `<div class="stat"><div class="label">${s.label}</div><div class="val">${s.val}</div><div class="hint">${s.hint}</div></div>`
+).join('');
+
+document.getElementById('tally-bars').innerHTML = TALLY_REPORT.results.map(r => `
+  <div class="bar-row">
+    <div class="bar-top"><span>${r.label}</span><strong>${r.votes} votes (${r.percentage.toFixed(1)}%)</strong></div>
+    <div class="bar-bg"><div class="bar-fill" style="width:${Math.max(r.percentage, 2)}%"></div></div>
+  </div>
+`).join('');
+
+document.getElementById('election-meta').innerHTML = `
+  <div class="k">Quest / Election ID</div><div class="v">${ELECTION_CONFIG.election_id}</div>
+  <div class="k">Voter Merkle Root</div><div class="v">${ELECTION_CONFIG.voter_merkle_root_hex}</div>
+  <div class="k">ML-KEM-768 PubKey</div><div class="v">${ELECTION_CONFIG.authority_ml_kem_768_ek_hex.slice(0, 64)}... (${ELECTION_CONFIG.authority_ek_size_bytes} B)</div>
+  <div class="k">Protocol</div><div class="v">${ELECTION_CONFIG.protocol}</div>
+`;
+
+document.getElementById('attacks').innerHTML = TALLY_REPORT.security_attack_tests.map(a => `
+  <div class="attack">
+    <div class="title"><span>${a.attack_name}</span><span class="pill">${a.blocked ? 'BLOCKED' : 'FAILED'}</span></div>
+    <div class="desc">${a.description}</div>
+    <div class="desc" style="color:#93c5fd">Layer: ${a.cryptographic_layer}</div>
+    <div class="err">${a.verifier_error}</div>
+  </div>
+`).join('');
+
+const artifacts = [
+  { id: 'tally', label: 'tally_report.json', data: TALLY_REPORT },
+  { id: 'config', label: 'election_config.json', data: ELECTION_CONFIG },
+  ...BALLOTS.map((b, i) => ({ id: 'b' + i, label: b.ballot_id + '.json', data: b }))
+];
+
+let currentJsonText = '';
+function selectTab(idx) {
+  currentJsonText = JSON.stringify(artifacts[idx].data, null, 2);
+  document.getElementById('json-viewer').textContent = currentJsonText;
+  document.querySelectorAll('button.tab').forEach((btn, i) => btn.classList.toggle('active', i === idx));
+}
+
+document.getElementById('json-tabs').innerHTML = artifacts.map((a, i) =>
+  `<button class="tab ${i === 0 ? 'active' : ''}" onclick="selectTab(${i})">${a.label}</button>`
+).join('');
+selectTab(0);
+
+function copyCurrentJson() {
+  navigator.clipboard.writeText(currentJsonText);
+  const btn = document.querySelector('.copy-btn');
+  btn.textContent = 'Copied!';
+  setTimeout(() => btn.textContent = 'Copy JSON', 1400);
+}
+</script>
+</body>
+</html>
