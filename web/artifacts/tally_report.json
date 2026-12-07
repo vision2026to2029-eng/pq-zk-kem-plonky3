@@ -1,0 +1,137 @@
+{
+  "schema_version": "pq-zk-voting/v1.0",
+  "election_id": "GIT-QUEST-2026-PQ-ZKP-01",
+  "title": "Git Quest #01: Post-Quantum Plonky3 + ML-KEM-768 Grant Allocation",
+  "voter_merkle_root_hex": "2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0",
+  "total_registered_voters": 8,
+  "total_ballots_submitted": 6,
+  "valid_ballots_counted": 5,
+  "rejected_ballots": 1,
+  "winning_option": "1: Approve & Fund 50k Grant (3 votes / 60.0%)",
+  "results": [
+    {
+      "choice_index": 0,
+      "label": "0: Reject Proposal",
+      "votes": 1,
+      "percentage": 20.0
+    },
+    {
+      "choice_index": 1,
+      "label": "1: Approve & Fund 50k Grant",
+      "votes": 3,
+      "percentage": 60.0
+    },
+    {
+      "choice_index": 2,
+      "label": "2: Abstain",
+      "votes": 0,
+      "percentage": 0.0
+    },
+    {
+      "choice_index": 3,
+      "label": "3: Request Security Audit First",
+      "votes": 1,
+      "percentage": 20.0
+    }
+  ],
+  "ballot_verifications": [
+    {
+      "ballot_id": "ballot-01",
+      "election_id": "GIT-QUEST-2026-PQ-ZKP-01",
+      "nullifier_hex": "640b625b62975a75111d12ba04008a520f50917b05f9f09129d9498306d8ee37",
+      "accepted": true,
+      "stark_proof_valid": true,
+      "ciphertext_binding_valid": true,
+      "merkle_root_matches": true,
+      "unique_nullifier": true,
+      "verify_time_ms": 7.7427,
+      "reason": "VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"
+    },
+    {
+      "ballot_id": "ballot-02",
+      "election_id": "GIT-QUEST-2026-PQ-ZKP-01",
+      "nullifier_hex": "21dcf59e306809bc46c2e0d3552b93c236a564763c72c1bb2d31b19425307ae5",
+      "accepted": true,
+      "stark_proof_valid": true,
+      "ciphertext_binding_valid": true,
+      "merkle_root_matches": true,
+      "unique_nullifier": true,
+      "verify_time_ms": 4.7981,
+      "reason": "VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"
+    },
+    {
+      "ballot_id": "ballot-03",
+      "election_id": "GIT-QUEST-2026-PQ-ZKP-01",
+      "nullifier_hex": "49549aff6c6867a3109e985a6f03c7c50b26b36d59fc98da393407a62cba8b80",
+      "accepted": true,
+      "stark_proof_valid": true,
+      "ciphertext_binding_valid": true,
+      "merkle_root_matches": true,
+      "unique_nullifier": true,
+      "verify_time_ms": 4.4140999999999995,
+      "reason": "VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"
+    },
+    {
+      "ballot_id": "ballot-04",
+      "election_id": "GIT-QUEST-2026-PQ-ZKP-01",
+      "nullifier_hex": "271e4b20778a879a12136e393c9fa77f113f82f93e8c9097152c8ad12b3ea1c9",
+      "accepted": true,
+      "stark_proof_valid": true,
+      "ciphertext_binding_valid": true,
+      "merkle_root_matches": true,
+      "unique_nullifier": true,
+      "verify_time_ms": 2.7361999999999997,
+      "reason": "VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"
+    },
+    {
+      "ballot_id": "ballot-05",
+      "election_id": "GIT-QUEST-2026-PQ-ZKP-01",
+      "nullifier_hex": "1161e770385005f7725e40205827250172493af557dfb38a6ad15b8b2b8e2145",
+      "accepted": true,
+      "stark_proof_valid": true,
+      "ciphertext_binding_valid": true,
+      "merkle_root_matches": true,
+      "unique_nullifier": true,
+      "verify_time_ms": 3.7651,
+      "reason": "VALID: Plonky3 ZK-STARK verified + Unique Nullifier + ML-KEM Ciphertext Bound"
+    },
+    {
+      "ballot_id": "attack-double-vote",
+      "election_id": "GIT-QUEST-2026-PQ-ZKP-01",
+      "nullifier_hex": "640b625b62975a75111d12ba04008a520f50917b05f9f09129d9498306d8ee37",
+      "accepted": false,
+      "stark_proof_valid": false,
+      "ciphertext_binding_valid": false,
+      "merkle_root_matches": true,
+      "unique_nullifier": false,
+      "verify_time_ms": 0.0,
+      "reason": "DOUBLE-VOTE REJECTED: Nullifier already spent in this election"
+    }
+  ],
+  "security_attack_tests": [
+    {
+      "attack_name": "Double-Vote Replay Attack",
+      "description": "Voter #0 generated a second valid ZK-STARK proof with a fresh ballot nonce to vote twice.",
+      "blocked": true,
+      "cryptographic_layer": "In-Circuit Poseidon2 Deterministic Nullifier Registry",
+      "verifier_error": "DOUBLE-VOTE REJECTED: Nullifier already spent in this election"
+    },
+    {
+      "attack_name": "ML-KEM-768 Ciphertext Malleability Attack",
+      "description": "Adversary flipped 1 bit in an anonymous voter's encrypted ML-KEM payload while preserving their valid STARK proof.",
+      "blocked": true,
+      "cryptographic_layer": "Block-15 STARK Public Transcript Ciphertext Hash Binding",
+      "verifier_error": "CIPHERTEXT TAMPERED: ML-KEM ciphertext hash does not match STARK public input"
+    },
+    {
+      "attack_name": "Forged / Tampered Plonky3 STARK Proof",
+      "description": "Adversary mutated a byte inside the FRI/Poseidon2 opening proof to forge an unauthorized vote.",
+      "blocked": true,
+      "cryptographic_layer": "Plonky3 HidingFriPcs + Poseidon2-16 FRI Verifier",
+      "verifier_error": "Plonky3 ZK-STARK verification REJECTED: InvalidOpeningArgument(InputError(CapMismatch))"
+    }
+  ],
+  "avg_stark_prove_ms": 141.58,
+  "avg_stark_verify_ms": 4.69,
+  "avg_stark_proof_kb": 80.89
+}

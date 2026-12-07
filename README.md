@@ -148,5 +148,34 @@ cargo bench -p pq-zk-host --bench zk_kem_bench
 
 ---
 
+## 5. Phase 3: Post-Quantum Anonymous Governance & QDay Aevum `tUSD8` Treasury Bridge
+
+* **Live Interactive Web App & Verifier:** **[https://luineagent.com](https://luineagent.com)**
+* **Crate:** `crates/pq-zk-voting` (`PqZkVotingAir` — 512 rows × 85 columns, max degree 3, 28 periodic columns, 41 public values)
+* **True Zero-Knowledge STARK:** Plonky3 `HidingFriPcs` + `MerkleTreeHidingMmcs` + `Poseidon2-BabyBear-16`
+* **Post-Quantum Ballot Encryption:** NIST FIPS 203 **ML-KEM-768** + SHA3-256 Encrypt-then-MAC AEAD
+* **On-Chain Settlement (`contracts/PqZkGrantVault.sol`):** QDay Aevum Testnet (`Chain ID: 44005`, RPC: `https://rpc-test.qday.info`, `tUSD8`: `0x456569838f1d43009A91ebA4263147Afd7233483`)
+
+### Measured Release Metrics (`pq-zk-voting`, 13/13 Workspace Soundness Tests Passing)
+| Metric | Measured Value |
+| :--- | :--- |
+| **True ZK-STARK Proving Time** | `141.58 ms` |
+| **STARK Verification Time** | `3.66 ms` (CLI) / `1.50 ms` (Edge Poseidon2 Transcript) |
+| **STARK Proof Size** | `80.89 KB` (`+ 1,088 B` ML-KEM-768 Ciphertext) |
+| **Voter Anonymity Set** | Depth-12 Poseidon2-16 Merkle Tree (`4,096` eligible voters) |
+
+```bash
+# Run full Quest Secret Voting demo & emit JSON artifacts into demo_output/
+cargo run --release -p pq-zk-voting --bin pq-zk-voting -- demo demo_output
+
+# Verify any ballot JSON in ~3.6 ms (exits 0 on valid, 1 on rejected)
+cargo run --release -p pq-zk-voting --bin pq-zk-voting -- verify demo_output/election_config.json demo_output/ballot_01.json
+
+# Launch local live Rust Plonky3 + ML-KEM-768 web daemon
+cargo run --release -p pq-zk-voting --bin pq-zk-voting -- serve 8080
+```
+
+---
+
 ## License
 Licensed under either of [Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0) or [MIT license](http://opensource.org/licenses/MIT) at your option.

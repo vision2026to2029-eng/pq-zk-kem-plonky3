@@ -56,6 +56,13 @@ fn main() {
             }
             run_tally_cmd(&args[2], &args[3], &args[4], &args[5..])
         }
+        "serve" => {
+            let port: u16 = args
+                .get(2)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(8080);
+            run_serve_cmd(port)
+        }
         "-h" | "--help" | "help" => {
             print_help();
             Ok(())
@@ -76,9 +83,138 @@ fn print_help() {
     println!("  (Plonky3 True ZK-STARK HidingFriPcs + Poseidon2-16 + NIST FIPS 203 ML-KEM-768)\n");
     println!("Commands:");
     println!("  demo [out_dir]                                       Run complete Quest Secret Voting demo + JSON + HTML UI");
+    println!("  serve [port]                                         Start live Rust Plonky3 + ML-KEM-768 web daemon (default 8080)");
     println!("  cast <config.json> <cred.json> <choice> <out.json>   Generate a real ZK-STARK + ML-KEM-768 ballot JSON");
     println!("  verify <config.json> <ballot.json>                   Publicly verify a ballot JSON (exits 0 on valid, 1 on reject)");
     println!("  tally <config.json> <dk.json> <out.json> <b1.json..> Verify, ML-KEM decrypt, audit & tally ballots");
+}
+
+fn run_serve_cmd(port: u16) -> Result<(), String> {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let voters = [
+        "dev-alice.eth",
+        "dev-bob.gh",
+        "researcher-carol.mit",
+        "cryptographer-dave.ucb",
+        "maintainer-eve.rs",
+        "auditor-frank.zk",
+        "contributor-grace.pq",
+        "validator-heidi.dao",
+    ];
+    let options = vec![
+        "0: Reject Proposal".to_string(),
+        "1: Approve & Fund 50k Grant".to_string(),
+        "2: Abstain".to_string(),
+        "3: Request Security Audit First".to_string(),
+    ];
+    let (config, _auth_secret, credentials) = create_election(
+        "GIT-QUEST-2026-PQ-ZKP-01",
+        "Git Quest #01: Post-Quantum Plonky3 + ML-KEM-768 Grant Allocation",
+        "Anonymous, quantum-resistant governance vote for open-source quest contributors. Every vote is encrypted under ML-KEM-768 and proven valid with a Plonky3 True ZK-STARK.",
+        options,
+        &voters,
+        [0x77u8; 32],
+    )?;
+
+    let addr = format!("127.0.0.1:{port}");
+    let listener = TcpListener::bind(&addr).map_err(|e| format!("Bind {addr}: {e}"))?;
+    println!("==============================================================================");
+    println!("  LUINE // PQ-ZK LIVE RUST DAEMON LISTENING ON http://{addr}");
+    println!("  Engine: Plonky3 HidingFriPcs ZK-STARK + Poseidon2-16 + FIPS 203 ML-KEM-768");
+    println!("==============================================================================");
+
+    for stream in listener.incoming().flatten() {
+        let mut stream = stream;
+        let mut buf = vec![0u8; 512 * 1024];
+        let n = match stream.read(&mut buf) {
+            Ok(n) if n > 0 => n,
+            _ => continue,
+        };
+        let req_str = String::from_utf8_lossy(&buf[..n]);
+        let first_line = req_str.lines().next().unwrap_or("");
+        let parts: Vec<&str> = first_line.split_whitespace().collect();
+        let (method, path) = match (parts.first(), parts.get(1)) {
+            (Some(&m), Some(&p)) => (m, p),
+            _ => continue,
+        };
+        let body_str = req_str.split("\r\n\r\n").nth(1).unwrap_or("");
+
+        let (status, content_type, resp_body) = match (method, path) {
+            ("GET", "/") | ("GET", "/index.html") => {
+                let html = fs::read_to_string("web/index.html")
+                    .unwrap_or_else(|_| "<h1>Run from workspace root containing web/index.html</h1>".to_string());
+                ("200 OK", "text/html; charset=utf-8", html)
+            }
+            ("GET", "/artifacts/ballot_01.json") => {
+                let b = fs::read_to_string("demo_output/ballot_01.json").unwrap_or_else(|_| "{}".to_string());
+                ("200 OK", "application/json", b)
+            }
+            ("GET", "/api/rust-status") => (
+                "200 OK",
+                "application/json",
+                r#"{"ok":true,"engine":"RUST_PLONKY3_HIDING_FRI_ML_KEM_768"}"#.to_string(),
+            ),
+            ("POST", "/api/rust-cast") => {
+                let parsed: serde_json::Value = serde_json::from_str(body_str).unwrap_or_default();
+                let v_idx = parsed["voter_index"].as_u64().unwrap_or(1) as usize;
+                let choice = parsed["choice"].as_u64().unwrap_or(1) as u32;
+                if v_idx >= credentials.len() {
+                    ("400 Bad Request", "application/json", r#"{"error":"voter_index out of range"}"#.to_string())
+                } else {
+                    let seed: [u8; 32] = Sha3_256::digest(
+                        format!("LIVE-RUST::{v_idx}::{choice}::{:?}", std::time::Instant::now()).as_bytes(),
+                    )
+                    .into();
+                    let bid = format!("ballot-{}", hex::encode(&seed[..3]));
+                    match cast_private_ballot(&config, &credentials[v_idx], choice, seed, &bid) {
+                        Ok(ballot) => (
+                            "200 OK",
+                            "application/json",
+                            serde_json::json!({ "ok": true, "choice": choice, "ballot": ballot }).to_string(),
+                        ),
+                        Err(e) => (
+                            "400 Bad Request",
+                            "application/json",
+                            serde_json::json!({ "ok": false, "error": e }).to_string(),
+                        ),
+                    }
+                }
+            }
+            ("POST", "/api/rust-verify") => {
+                let parsed: serde_json::Value = serde_json::from_str(body_str).unwrap_or_default();
+                let seen: HashSet<String> = parsed["seen_nullifiers"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                match serde_json::from_value::<SignedBallotJson>(parsed["ballot"].clone()) {
+                    Ok(ballot) => {
+                        let ver = verify_ballot_json(&config, &ballot, Some(&seen));
+                        ("200 OK", "application/json", serde_json::to_string(&ver).unwrap())
+                    }
+                    Err(e) => (
+                        "400 Bad Request",
+                        "application/json",
+                        serde_json::json!({ "accepted": false, "reason": format!("JSON parse error: {e}") }).to_string(),
+                    ),
+                }
+            }
+            _ => ("404 Not Found", "text/plain", "Not Found".to_string()),
+        };
+
+        let header = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+    }
+    Ok(())
 }
 
 fn run_cast_cmd(

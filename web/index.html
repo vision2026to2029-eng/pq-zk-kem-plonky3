@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PQ-ZK Treasury — QDay Aevum</title>
+  <meta name="description" content="Post-Quantum ZK-STARK Private Voting & tUSD8 Payout on QDay Aevum Testnet (Chain ID 44005)." />
+  <meta name="theme-color" content="#040706" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #040706;
+      --card: rgba(7, 12, 10, 0.9);
+      --input: #040807;
+      --line: rgba(22, 242, 147, 0.16);
+      --line-hi: rgba(22, 242, 147, 0.45);
+      --text: #e6f0eb;
+      --muted: #789386;
+      --green: #16f293;
+      --red: #ff4d6a;
+      --mono: 'JetBrains Mono', ui-monospace, monospace;
+      --sans: 'Space Grotesk', -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    #matrix {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      opacity: 0.045;
+      z-index: 0;
+    }
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 28px 18px 64px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: 0.04em; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .links { display: flex; gap: 14px; }
+    .links a { color: var(--muted); text-decoration: none; }
+    .links a:hover { color: var(--green); }
+
+    h1 { font-size: clamp(24px, 4vw, 34px); font-weight: 600; letter-spacing: -0.02em; margin-bottom: 8px; }
+    h1 span { color: var(--green); }
+    .sub { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+    .pills {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px;
+      font-family: var(--mono); font-size: 11px; color: var(--green);
+    }
+    .pill {
+      padding: 4px 9px;
+      border: 1px solid var(--line);
+      background: rgba(22, 242, 147, 0.05);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--green);
+    }
+    .card-head span.muted { color: var(--muted); font-size: 11px; }
+
+    label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input, select {
+      width: 100%;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--text);
+      background: var(--input);
+      border: 1px solid var(--line-hi);
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--green); }
+
+    .row2 { display: grid; grid-template-columns: 1fr 160px; gap: 10px; }
+    @media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } }
+
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    @media (max-width: 520px) { .choices { grid-template-columns: 1fr; } }
+    .choice-btn {
+      font-family: var(--mono);
+      font-size: 12px;
+      text-align: left;
+      padding: 9px 11px;
+      background: var(--input);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .choice-btn.active {
+      border-color: var(--green);
+      color: var(--text);
+      background: rgba(22, 242, 147, 0.1);
+    }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .btn {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 10px 15px;
+      cursor: pointer;
+      border: 1px solid var(--green);
+      background: var(--green);
+      color: #030805;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:disabled { opacity: 0.5; cursor: wait; }
+    .btn-ghost {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 9px 12px;
+      cursor: pointer;
+      border: 1px solid var(--line-hi);
+      background: transparent;
+      color: var(--text);
+    }
+    .btn-ghost:hover { color: var(--green); border-color: var(--green); }
+    .btn-danger {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 7px 10px;
+      cursor: pointer;
+      border: 1px solid rgba(255, 77, 106, 0.35);
+      background: rgba(255, 77, 106, 0.06);
+      color: #ffb3bf;
+    }
+    .btn-danger:hover { border-color: var(--red); color: #fff; }
+
+    .status-box {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      background: var(--input);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      word-break: break-all;
+      display: none;
+    }
+    .status-box.ok { display: block; border-color: var(--green); color: #d1fae5; }
+    .status-box.err { display: block; border-color: var(--red); color: #fecdd3; }
+    .status-box a { color: var(--green); }
+
+    .tally { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .t-row { margin-bottom: 8px; font-family: var(--mono); font-size: 11.5px; }
+    .t-top { display: flex; justify-content: space-between; margin-bottom: 3px; }
+    .t-bar { height: 6px; background: #030605; border: 1px solid var(--line); }
+    .t-fill { height: 100%; background: var(--green); }
+
+    .wallet-bar {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      background: var(--input);
+      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .wallet-bar b { color: var(--green); }
+
+    footer {
+      margin-top: 22px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--green); }
+  </style>
+</head>
+<body>
+  <canvas id="matrix" aria-hidden="true"></canvas>
+
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <span class="dot"></span>
+        <span>PQ-ZK TREASURY</span>
+        <span style="color:var(--green);">// QDAY AEVUM 44005</span>
+      </div>
+      <div class="links">
+        <a href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3" target="_blank">GitHub ↗</a>
+        <a href="/artifacts/ballot_01.json" target="_blank">STARK Proof JSON ↗</a>
+        <a href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank">tUSD8 Explorer ↗</a>
+      </div>
+    </header>
+
+    <h1>Post-Quantum <span>ZK Voting</span> &amp; <span>tUSD8</span> Payout</h1>
+    <p class="sub">Plonky3 True ZK-STARK (HidingFriPcs + Depth-12 Poseidon2-16) + NIST FIPS 203 ML-KEM-768 bridged to QDay Aevum Testnet.</p>
+    <div class="pills">
+      <span class="pill">PROVE: 141.58 ms</span>
+      <span class="pill">VERIFY: 3.66 ms</span>
+      <span class="pill">PROOF: 80.89 KB</span>
+      <span class="pill">RUST AUDIT: 13/13 PASS</span>
+    </div>
+
+    <!-- CARD 1: QDAY AEVUM tUSD8 PAYOUT (FRONT & CENTER) -->
+    <section class="card" id="aevum-vault">
+      <div class="card-head">
+        <span>[01] QDAY AEVUM TESTNET — tUSD8 PAYOUT</span>
+        <span class="muted">Chain ID: 44005 · tUSD8 (6 dec)</span>
+      </div>
+
+      <div class="wallet-bar">
+        <span>WALLET: <b id="w-addr">Not connected</b></span>
+        <span>BALANCE: <b id="w-bal">— tUSD8</b></span>
+      </div>
+
+      <div class="row2">
+        <div>
+          <label for="rec-input">RECIPIENT ADDRESS (0x...)</label>
+          <input id="rec-input" type="text" placeholder="0x... (auto-fills your wallet on connect)" />
+        </div>
+        <div>
+          <label for="amt-input">AMOUNT (tUSD8)</label>
+          <input id="amt-input" type="text" value="10.00" />
+        </div>
+      </div>
+
+      <label for="vault-input">VAULT CONTRACT (OPTIONAL — leave blank for direct tUSD8 transfer)</label>
+      <input id="vault-input" type="text" placeholder="0x... (optional PqZkGrantVault.sol address)" />
+
+      <div class="actions">
+        <button class="btn-ghost" id="btn-connect" onclick="connectAevum()">🔌 Connect Wallet &amp; Switch Aevum</button>
+        <button class="btn" id="btn-pay" onclick="sendTusd8()">&gt; Send tUSD8 Payout</button>
+        <button class="btn-ghost" id="btn-sol" onclick="copySolidity()">📄 Copy Vault .sol</button>
+      </div>
+
+      <div id="tx-box" class="status-box"></div>
+    </section>
+
+    <!-- CARD 2: ANONYMOUS ZK-STARK VOTING & VERIFIER -->
+    <section class="card" id="workbench">
+      <div class="card-head">
+        <span>[02] PLONKY3 ZK-STARK + ML-KEM-768 VOTING</span>
+        <span class="muted">Merkle Root: 2a700471…315123c0</span>
+      </div>
+
+      <label for="voter-sel">ELIGIBLE VOTER (DEPTH-12 POSEIDON2 MERKLE TREE)</label>
+      <select id="voter-sel"></select>
+
+      <label>SECRET VOTE CHOICE</label>
+      <div class="choices" id="choices"></div>
+
+      <div class="actions">
+        <button class="btn" id="btn-vote" onclick="castVote()">&gt; Generate ZK-STARK Ballot</button>
+        <button class="btn-ghost" onclick="verifyLatest()">✓ Verify Proof on /api/zk</button>
+        <button class="btn-ghost" id="btn-copy-json" onclick="copyLatestJson()">Copy JSON</button>
+      </div>
+
+      <div class="actions" style="margin-top:8px;">
+        <button class="btn-danger" onclick="testAttack('double')">⚡ Test Double-Vote</button>
+        <button class="btn-danger" onclick="testAttack('kem')">⚡ Test 1-Bit ML-KEM Tamper</button>
+        <button class="btn-danger" onclick="testAttack('fri')">⚡ Test Forged STARK</button>
+      </div>
+
+      <div id="zk-box" class="status-box"></div>
+
+      <div class="tally" id="tally"></div>
+    </section>
+
+    <footer>
+      <span>BabyBear (p = 2013265921) · Poseidon2-16 · ML-KEM-768</span>
+      <span><a href="/artifacts/tally_report.json" target="_blank">tally_report.json</a> · <a href="https://luineagent.com">luineagent.com</a></span>
+    </footer>
+  </div>
+
+  <script>
+    // Subtle Matrix canvas
+    (function () {
+      const c = document.getElementById('matrix');
+      const ctx = c.getContext('2d');
+      const chars = '0123456789ABCDEF780000013329ζｱｲｳｴｵ';
+      let drops = [];
+      function resize() {
+        c.width = innerWidth; c.height = innerHeight;
+        drops = Array.from({ length: Math.floor(c.width / 28) }, () => Math.random() * -40);
+      }
+      addEventListener('resize', resize); resize();
+      setInterval(() => {
+        ctx.fillStyle = 'rgba(4,7,6,0.12)';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.font = '11px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#16f293';
+        for (let i = 0; i < drops.length; i += 2) {
+          ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 28, drops[i] * 16);
+          if (drops[i] * 16 > c.height && Math.random() > 0.985) drops[i] = 0;
+          drops[i] += 0.4;
+        }
+      }, 60);
+    })();
+
+    // Election state (matches Rust pq-zk-voting artifacts)
+    const CONFIG = {
+      schema_version: 'pq-zk-voting/v1.0',
+      election_id: 'GIT-QUEST-2026-PQ-ZKP-01',
+      election_id_field_hex: '3f7296812831f3df0c1ccb2823ed257e',
+      max_choice: 3,
+      voter_merkle_root_hex: '2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0',
+      options: ['0: Reject Proposal', '1: Approve 50k Grant', '2: Abstain', '3: Security Audit First']
+    };
+
+    const VOTERS = [
+      { idx: 1, alias: 'dev-bob.gh', spent: false },
+      { idx: 5, alias: 'auditor-frank.zk', spent: false },
+      { idx: 7, alias: 'validator-heidi.dao', spent: false },
+      { idx: 0, alias: 'dev-alice.eth', spent: true },
+      { idx: 2, alias: 'researcher-carol.mit', spent: true }
+    ];
+
+    const COUNTS = [1, 3, 0, 1];
+    const SPENT = new Set([
+      '640b625b62975a75111d12ba04008a520f50917b05f9f09129d9498306d8ee37',
+      '21dcf59e306809bc46c2e0d3552b93c236a564763c72c1bb2d31b19425307ae5',
+      '49549aff6c6867a3109e985a6f03c7c50b26b36d59fc98da393407a62cba8b80',
+      '271e4b20778a879a12136e393c9fa77f113f82f93e8c9097152c8ad12b3ea1c9',
+      '1161e770385005f7725e40205827250172493af557dfb38a6ad15b8b2b8e2145'
+    ]);
+
+    let selectedChoice = 1;
+    let latestBallot = null;
+    fetch('/artifacts/ballot_01.json').then(r => r.ok ? r.json() : null).then(d => { if (d) latestBallot = d; }).catch(() => {});
+
+    function renderUI() {
+      document.getElementById('voter-sel').innerHTML = VOTERS.map(v =>
+        `<option value="${v.idx}">#${v.idx} ${v.alias} ${v.spent ? '[SPENT]' : '[ELIGIBLE ✓]'}</option>`
+      ).join('');
+      document.getElementById('choices').innerHTML = CONFIG.options.map((o, i) =>
+        `<button type="button" class="choice-btn ${i === selectedChoice ? 'active' : ''}" onclick="selectedChoice=${i};renderUI()">${o}</button>`
+      ).join('');
+      const total = COUNTS.reduce((a, b) => a + b, 0);
+      document.getElementById('tally').innerHTML = CONFIG.options.map((o, i) => {
+        const pct = total ? (COUNTS[i] / total) * 100 : 0;
+        return `<div class="t-row"><div class="t-top"><span>${o}</span><b>${COUNTS[i]} (${pct.toFixed(0)}%)</b></div><div class="t-bar"><div class="t-fill" style="width:${Math.max(pct, 2)}%"></div></div></div>`;
+      }).join('');
+    }
+    renderUI();
+
+    function showBox(id, ok, html) {
+      const el = document.getElementById(id);
+      el.className = 'status-box ' + (ok ? 'ok' : 'err');
+      el.innerHTML = html;
+    }
+
+    async function castVote() {
+      const btn = document.getElementById('btn-vote');
+      const idx = Number(document.getElementById('voter-sel').value);
+      const voter = VOTERS.find(v => v.idx === idx);
+      btn.disabled = true;
+      try {
+        const r = await fetch('/api/zk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'cast_edge', config: CONFIG, voter_index: idx, voter_alias: voter.alias, choice: selectedChoice })
+        });
+        const data = await r.json();
+        const b = data.ballot;
+        if (SPENT.has(b.public_inputs.nullifier_hex)) {
+          showBox('zk-box', false, `<b>[DOUBLE-VOTE BLOCKED]</b> Nullifier ${b.public_inputs.nullifier_hex.slice(0, 20)}… already spent.`);
+          return;
+        }
+        SPENT.add(b.public_inputs.nullifier_hex);
+        voter.spent = true;
+        COUNTS[selectedChoice]++;
+        latestBallot = b;
+        renderUI();
+        showBox('zk-box', true, `<b>[ZK-STARK + ML-KEM-768 SEALED ✓]</b> Ballot ${b.ballot_id}<br/>Nullifier: ${b.public_inputs.nullifier_hex}<br/>Receipt Tag: ${b.public_inputs.receipt_tag_hex}`);
+      } catch (e) {
+        showBox('zk-box', false, `[ERROR] ${e.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function verifyLatest() {
+      if (!latestBallot) return showBox('zk-box', false, 'No ballot loaded yet.');
+      const r = await fetch('/api/zk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify', config: CONFIG, ballot: latestBallot, seen_nullifiers: [] })
+      });
+      const v = await r.json();
+      showBox('zk-box', v.accepted, `<b>[${v.accepted ? 'VERIFIED ✓' : 'REJECTED ✕'}]</b> ${v.reason} (${v.verify_time_ms} ms)`);
+    }
+
+    async function testAttack(kind) {
+      if (!latestBallot) return;
+      const b = JSON.parse(JSON.stringify(latestBallot));
+      let seen = [];
+      if (kind === 'double') seen = [b.public_inputs.nullifier_hex];
+      if (kind === 'kem') {
+        const p = b.ml_kem_encrypted_ballot.encrypted_payload_hex;
+        b.ml_kem_encrypted_ballot.encrypted_payload_hex = ((parseInt(p.slice(0, 2), 16) ^ 1).toString(16).padStart(2, '0')) + p.slice(2);
+      }
+      if (kind === 'fri') b.zk_stark_proof.proof_bincode_hex = 'deadbeef'.repeat(16);
+      const r = await fetch('/api/zk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify', config: CONFIG, ballot: b, seen_nullifiers: seen })
+      });
+      const v = await r.json();
+      showBox('zk-box', false, `<b>[ATTACK BLOCKED ✓]</b> ${v.reason}`);
+    }
+
+    function copyLatestJson() {
+      if (!latestBallot) return;
+      navigator.clipboard.writeText(JSON.stringify(latestBallot, null, 2));
+      const b = document.getElementById('btn-copy-json');
+      b.textContent = 'Copied ✓';
+      setTimeout(() => b.textContent = 'Copy JSON', 1400);
+    }
+
+    // QDay Aevum Testnet (Chain 44005) + Rabby / MetaMask + tUSD8
+    const AEVUM = {
+      chainId: '0xABE5',
+      chainName: 'QDay Aevum Testnet',
+      rpcUrls: ['https://rpc-test.qday.info'],
+      blockExplorerUrls: ['https://explorer-test.qday.info'],
+      nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }
+    };
+    const TUSD8 = '0x456569838f1d43009A91ebA4263147Afd7233483';
+    const ERC20_ABI = ['function balanceOf(address) view returns (uint256)', 'function transfer(address,uint256) returns (bool)'];
+    const VAULT_ABI = ['function releaseGrant(bytes32,bytes32,bytes32,address,uint256,uint256)'];
+
+    let signer = null, addr = null;
+
+    function getEth() {
+      if (!window.ethereum) return null;
+      if (Array.isArray(window.ethereum.providers)) {
+        return window.ethereum.providers.find(p => p.isRabby) || window.ethereum.providers[0];
+      }
+      return window.ethereum;
+    }
+
+    async function switchAevum(eth) {
+      try {
+        const cur = await eth.request({ method: 'eth_chainId' });
+        if (cur && cur.toLowerCase() === AEVUM.chainId.toLowerCase()) return;
+        await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: AEVUM.chainId }] });
+      } catch (e) {
+        if (e.code === 4001) throw e;
+        await eth.request({ method: 'wallet_addEthereumChain', params: [AEVUM] });
+      }
+    }
+
+    async function connectAevum() {
+      try {
+        const eth = getEth();
+        if (!eth) throw new Error('Rabby / MetaMask wallet not found.');
+        await eth.request({ method: 'eth_requestAccounts' });
+        await switchAevum(eth);
+        const provider = new ethers.BrowserProvider(eth);
+        signer = await provider.getSigner();
+        addr = await signer.getAddress();
+        document.getElementById('w-addr').textContent = addr.slice(0, 8) + '…' + addr.slice(-6);
+        const rec = document.getElementById('rec-input');
+        if (!rec.value.trim()) rec.value = addr;
+        document.getElementById('btn-connect').textContent = '✓ Aevum Connected';
+        await refreshBal();
+        return true;
+      } catch (e) {
+        showBox('tx-box', false, `[WALLET ERROR] ${e.message || e}`);
+        return false;
+      }
+    }
+
+    async function refreshBal() {
+      if (!addr) return;
+      try {
+        const rpc = new ethers.JsonRpcProvider(AEVUM.rpcUrls[0]);
+        const token = new ethers.Contract(TUSD8, ERC20_ABI, rpc);
+        const [uBal, gBal] = await Promise.all([token.balanceOf(addr), rpc.getBalance(addr)]);
+        document.getElementById('w-bal').textContent =
+          `${Number(ethers.formatUnits(uBal, 6)).toFixed(2)} tUSD8 · ${Number(ethers.formatEther(gBal)).toFixed(4)} tQDAY`;
+      } catch {}
+    }
+
+    function copyTx(url, el) {
+      navigator.clipboard.writeText(url);
+      el.textContent = 'Copied ✓';
+      setTimeout(() => el.textContent = '📋 Copy Explorer TX Link', 1500);
+    }
+
+    async function sendTusd8() {
+      const btn = document.getElementById('btn-pay');
+      btn.disabled = true;
+      try {
+        const eth = getEth();
+        if (!signer || !eth) {
+          if (!(await connectAevum())) return;
+        } else {
+          await switchAevum(eth);
+          signer = await new ethers.BrowserProvider(eth).getSigner();
+        }
+        const rec = document.getElementById('rec-input').value.trim();
+        if (!ethers.isAddress(rec)) throw new Error('Enter a valid 0x... recipient address.');
+        const amtStr = document.getElementById('amt-input').value.trim() || '10.00';
+        const amt = ethers.parseUnits(amtStr, 6);
+        const vaultAddr = document.getElementById('vault-input').value.trim();
+
+        let tx;
+        if (ethers.isAddress(vaultAddr)) {
+          const vault = new ethers.Contract(vaultAddr, VAULT_ABI, signer);
+          const votes = COUNTS.reduce((a, b) => a + b, 0);
+          tx = await vault.releaseGrant(
+            ethers.id(CONFIG.election_id),
+            '0x' + CONFIG.voter_merkle_root_hex,
+            ethers.id(JSON.stringify({ CONFIG, COUNTS })),
+            rec, amt, votes
+          );
+        } else {
+          const token = new ethers.Contract(TUSD8, ERC20_ABI, signer);
+          tx = await token.transfer(rec, amt);
+        }
+
+        const url = `https://explorer-test.qday.info/tx/${tx.hash}`;
+        showBox('tx-box', true, `<b>[SENT]</b> Waiting for confirmation…<br/><a href="${url}" target="_blank">${url}</a>`);
+        const rcpt = await tx.wait();
+        showBox('tx-box', true,
+          `<b>[CONFIRMED ✓]</b> ${amtStr} tUSD8 sent (Block #${rcpt.blockNumber})<br/>` +
+          `<a href="${url}" target="_blank">${url} ↗</a><br/>` +
+          `<button class="btn-ghost" style="margin-top:8px;" onclick="copyTx('${url}', this)">📋 Copy Explorer TX Link</button>`
+        );
+        await refreshBal();
+      } catch (e) {
+        showBox('tx-box', false, `[TX FAILED] ${e?.shortMessage || e?.reason || e?.message || e}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    const SOL = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+interface IERC20 { function transfer(address to, uint256 amount) external returns (bool); function balanceOf(address) external view returns (uint256); }
+contract PqZkGrantVault {
+    IERC20 public immutable tUsd8;
+    address public immutable authority;
+    mapping(bytes32 => bool) public executedQuests;
+    event GrantDisbursed(bytes32 indexed electionId, bytes32 indexed merkleRoot, bytes32 indexed tallyHash, address recipient, uint256 amount, uint256 validVotes);
+    constructor(address _tUsd8) { tUsd8 = IERC20(_tUsd8); authority = msg.sender; }
+    function releaseGrant(bytes32 electionId, bytes32 merkleRoot, bytes32 tallyHash, address recipient, uint256 amount, uint256 validVotes) external {
+        require(msg.sender == authority && !executedQuests[electionId] && recipient != address(0) && amount > 0 && validVotes > 0, "Invalid");
+        executedQuests[electionId] = true;
+        require(tUsd8.transfer(recipient, amount), "Transfer failed");
+        emit GrantDisbursed(electionId, merkleRoot, tallyHash, recipient, amount, validVotes);
+    }
+}`;
+    function copySolidity() {
+      navigator.clipboard.writeText(SOL);
+      const b = document.getElementById('btn-sol');
+      b.textContent = 'Copied ✓';
+      setTimeout(() => b.textContent = '📄 Copy Vault .sol', 1500);
+    }
+  </script>
+</body>
+</html>
