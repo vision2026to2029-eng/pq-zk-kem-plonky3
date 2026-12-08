@@ -72,14 +72,14 @@
         <!-- Wallet Auth Pane -->
         <div id="pane-auth-wallet">
           <div class="stat-tile" style="margin-bottom:14px;">
-            <div class="k">RECOMMENDED FOR QDAY AEVUM BOUNTY</div>
+            <div class="k">EIP-6963 MULTI-WALLET + /API/SESSION AUTH</div>
             <div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.5;">
-              Connects <strong>Rabby</strong> or <strong>MetaMask</strong>, automatically configures
-              <strong>QDay Aevum Testnet (Chain ID 44005)</strong>, and unlocks one-click <code>tUSD8</code> grant settlement.
+              Auto-detects <strong>Rabby</strong>, <strong>MetaMask</strong>, <strong>Coinbase</strong> &amp; injected wallets,
+              switches to <strong>QDay Aevum Testnet (0xabe5 / 44005)</strong>, and syncs session memory via <code>/api/session</code>.
             </div>
           </div>
-          <button class="btn-mint" style="width:100%;padding:12px;" onclick="loginWithWallet()">
-            🔌 Connect Rabby / MetaMask (Aevum 44005)
+          <button class="btn-mint" style="width:100%;padding:12px;" onclick="openWalletModal(true)">
+            🔌 Connect Wallet (Rabby / MetaMask / Aevum)
           </button>
         </div>
 
@@ -92,11 +92,17 @@
           <input class="finput" id="login-handle" type="text" placeholder="cryptographer.zk" />
 
           <button class="btn-mint" style="width:100%;padding:12px;" onclick="loginWithEmail()">
-            ✦ Derive ZK Session Identity &amp; Enter
+            ✦ Sign In via /api/session &amp; Enter
           </button>
         </div>
 
         <div id="auth-notice" class="notice"></div>
+
+        <!-- Remembered Wallet & Email Login Memory -->
+        <div id="saved-accounts-wrap" class="hidden" style="margin-top:14px;">
+          <div class="auth-divider">REMEMBERED ACCOUNTS (LOGIN MEMORY)</div>
+          <div id="saved-accounts-list"></div>
+        </div>
 
         <div class="auth-divider">OR INSTANT JUDGE PREVIEW</div>
 
@@ -105,7 +111,7 @@
         </button>
 
         <div style="margin-top:14px;font-size:11.5px;color:var(--dim);text-align:center;font-family:var(--mono);">
-          Session &amp; proofs persist automatically in browser Memory (localStorage).
+          Synced via <code>/api/session</code> HMAC cookie + browser Memory Vault.
         </div>
       </div>
     </div>
@@ -143,7 +149,7 @@
             <span class="live-dot"></span>
             <span id="user-chip-label">guest</span>
           </div>
-          <button class="btn-violet" id="top-wallet-btn" onclick="connectWalletFromApp()">Connect Wallet</button>
+          <button class="btn-violet" id="top-wallet-btn" onclick="openWalletModal(false)">Connect Wallet</button>
           <button class="btn-subtle" onclick="logoutSession()" title="Sign Out">Sign out</button>
         </div>
       </div>
@@ -264,7 +270,7 @@
                 <span class="check-circle" id="chk-auth"></span>
                 <span>1. Sign in via Web3 Wallet (Aevum 44005) or Email ZK Identity</span>
               </div>
-              <button class="btn-subtle" onclick="connectWalletFromApp()">Wallet</button>
+              <button class="btn-subtle" onclick="openWalletModal(false)">Wallet</button>
             </div>
 
             <div class="step-item">
@@ -380,7 +386,7 @@
             </div>
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-              <button class="btn-violet" onclick="connectWalletFromApp()">🔌 Connect Rabby &amp; Switch Aevum</button>
+              <button class="btn-violet" onclick="openWalletModal(false)">🔌 Connect Rabby &amp; Switch Aevum</button>
               <button class="btn-mint" id="btn-disburse" onclick="disburseTusd8()">⚡ Send tUSD8 Payout</button>
               <a class="btn-subtle" href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank">tUSD8 Explorer ↗</a>
             </div>
@@ -558,6 +564,17 @@ cargo test --workspace</pre>
 
             <div id="memory-list"></div>
           </div>
+
+          <div class="card">
+            <div class="sec-head">
+              <div>
+                <div class="sec-title">Saved Wallets &amp; Email Logins (Multi-Account Memory)</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Synced with <code>/api/session</code> HMAC cookie + browser storage. Click any profile to switch instantly.</div>
+              </div>
+              <span class="wallet-tag" id="api-sync-badge">API SYNC: READY</span>
+            </div>
+            <div id="memory-accounts-list"></div>
+          </div>
         </section>
       </main>
 
@@ -610,6 +627,31 @@ cargo test --workspace</pre>
       </aside>
     </div>
   </div>
+
+  <!-- EIP-6963 WALLET SELECTOR MODAL -->
+  <div id="wallet-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeWalletModal()">
+    <div class="modal-card" role="dialog" aria-label="Connect Wallet">
+      <div class="sec-head" style="margin-bottom:10px;">
+        <div>
+          <div style="font-size:17px;font-weight:700;">Connect Wallet</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">QDay Aevum Testnet (Chain 44005 / 0xabe5)</div>
+        </div>
+        <button class="sec-link" onclick="closeWalletModal()" style="font-family:var(--mono);font-size:14px;">✕</button>
+      </div>
+
+      <div id="wallet-provider-list" style="margin-bottom:12px;"></div>
+
+      <div class="auth-divider">OR CONNECT BY 0x ADDRESS (WATCH / API SYNC)</div>
+      <div style="display:flex;gap:8px;">
+        <input class="finput" id="manual-wallet-input" type="text" placeholder="0x... (QDay Aevum address)" style="margin-bottom:0;" />
+        <button class="btn-subtle" onclick="connectWatchAddress()" style="white-space:nowrap;">Connect</button>
+      </div>
+      <div id="wallet-modal-notice" class="notice"></div>
+    </div>
+  </div>
+
+  <!-- GLOBAL FLOATING TOAST NOTIFICATIONS -->
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <!-- INTERACTIVE GUIDED TOUR FLOATING DOCK -->
   <div id="tour-dock" class="tour-dock hidden" role="dialog" aria-label="Guided Site Tour">

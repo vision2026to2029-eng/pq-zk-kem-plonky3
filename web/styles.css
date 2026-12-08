@@ -925,3 +925,116 @@ pre.code-block {
   transition: all 0.2s ease;
 }
 .tour-dot.active { width: 20px; background: var(--mint); }
+
+/* =========================================================================
+   WALLET SELECTOR MODAL (EIP-6963 + INJECTED + WATCH ADDRESS)
+   ========================================================================= */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(3, 5, 8, 0.78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal-card {
+  width: min(440px, 100%);
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(20, 241, 149, 0.12), transparent 65%),
+    #0b0f16;
+  border: 1px solid rgba(20, 241, 149, 0.34);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+  animation: fadeIn 0.16s ease;
+}
+.wallet-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.wallet-opt:hover {
+  border-color: var(--mint);
+  background: var(--surface-hover);
+}
+.wallet-opt-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.wallet-opt img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: contain;
+}
+.wallet-tag {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--mint-soft);
+  color: var(--mint);
+}
+
+/* Saved Account Memory Chips */
+.saved-acct-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.saved-acct-row:hover { border-color: var(--mint); }
+
+/* Global Floating Toast Stack (always visible on every page!) */
+.toast-stack {
+  position: fixed;
+  top: 72px;
+  right: 20px;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(370px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  background: #0d131c;
+  border: 1px solid var(--border-hi);
+  color: var(--text);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+  animation: fadeIn 0.18s ease;
+  word-break: break-word;
+}
+.toast.ok { border-color: var(--mint); color: #dcfce7; }
+.toast.err { border-color: var(--danger); background: #1a0c12; color: #ffe4e6; }
+

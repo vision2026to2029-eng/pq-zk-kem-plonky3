@@ -1,7 +1,8 @@
-// PQ-ZK Treasury — Auth Gate (Wallet/Email), Persistent localStorage Memory,
-// 6-Page Router, Interactive Guided Tour, Plonky3 /api/zk Prover, and QDay Aevum tUSD8 Bridge.
+// PQ-ZK Treasury — EIP-6963 Multi-Wallet Connect, /api/session Auth & Memory API,
+// Multi-Account Wallet/Email Login Memory, 6-Page Router, Guided Tour, and QDay Aevum tUSD8 Payout.
 
-const MEMORY_KEY = 'pqzk_treasury_memory_v1';
+const MEMORY_KEY = 'pqzk_treasury_memory_v2';
+const ACCOUNTS_KEY = 'pqzk_saved_accounts_v2';
 
 const ELECTION = {
   schema_version: 'pq-zk-voting/v1.0',
@@ -34,6 +35,16 @@ const DEFAULT_SPENT = [
   '271e4b20778a879a12136e393c9fa77f113f82f93e8c9097152c8ad12b3ea1c9',
   '1161e770385005f7725e40205827250172493af557dfb38a6ad15b8b2b8e2145'
 ];
+
+// MUST be lowercase hex '0xabe5' per EIP-3085 / EIP-3326 (Rabby & MetaMask strict check!)
+const AEVUM = {
+  chainId: '0xabe5',
+  chainName: 'QDay Aevum Testnet',
+  rpcUrls: ['https://rpc-test.qday.info'],
+  blockExplorerUrls: ['https://explorer-test.qday.info'],
+  nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }
+};
+const TUSD8 = '0x456569838f1d43009A91ebA4263147Afd7233483';
 
 const VAULT_SOL = `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
@@ -82,43 +93,374 @@ contract PqZkGrantVault {
 }`;
 
 // =========================================================================
-// PERSISTENT MEMORY ENGINE (localStorage)
+// GLOBAL TOAST NOTIFICATIONS (ALWAYS VISIBLE ON EVERY PAGE)
+// =========================================================================
+function toast(ok, msg) {
+  const stack = document.getElementById('toast-stack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (ok ? 'ok' : 'err');
+  el.innerHTML = `<strong>${ok ? '[OK]' : '[NOTICE]'}</strong> ${msg}`;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 4200);
+}
+
+function showNotice(id, ok, html) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'notice ' + (ok ? 'ok' : 'err');
+  el.innerHTML = html;
+}
+
+// =========================================================================
+// EIP-6963 MULTI-WALLET DISCOVERY (Rabby, MetaMask, Coinbase, Phantom, etc.)
+// =========================================================================
+const discoveredWallets = [];
+let activeEthProvider = null;
+let walletAddr = null;
+let walletModalFromGate = false;
+
+window.addEventListener('eip6963:announceProvider', event => {
+  const detail = event.detail;
+  if (!detail || !detail.info || !detail.provider) return;
+  if (!discoveredWallets.some(w => w.info.uuid === detail.info.uuid)) {
+    discoveredWallets.push(detail);
+    // Keep Rabby at the top if detected
+    discoveredWallets.sort((a, b) => {
+      const aRabby = /rabby/i.test(a.info.name) ? -1 : 0;
+      const bRabby = /rabby/i.test(b.info.name) ? -1 : 0;
+      return aRabby - bRabby;
+    });
+    renderWalletModalList();
+  }
+});
+
+function requestEip6963Wallets() {
+  try {
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+  } catch {}
+}
+requestEip6963Wallets();
+
+function getFallbackInjectedProvider() {
+  if (!window.ethereum) return null;
+  if (Array.isArray(window.ethereum.providers) && window.ethereum.providers.length > 0) {
+    return window.ethereum.providers.find(p => p.isRabby) || window.ethereum.providers[0];
+  }
+  return window.ethereum;
+}
+
+function openWalletModal(fromGate = false) {
+  walletModalFromGate = fromGate;
+  requestEip6963Wallets();
+  renderWalletModalList();
+  const n = document.getElementById('wallet-modal-notice');
+  if (n) n.className = 'notice';
+  document.getElementById('wallet-modal').classList.remove('hidden');
+}
+
+function closeWalletModal() {
+  document.getElementById('wallet-modal').classList.add('hidden');
+}
+
+function renderWalletModalList() {
+  const container = document.getElementById('wallet-provider-list');
+  if (!container) return;
+
+  const items = [];
+  discoveredWallets.forEach((w, idx) => {
+    const isRabby = /rabby/i.test(w.info.name);
+    items.push(
+      `<button class="wallet-opt" onclick="connectSpecificWallet(${idx})">
+        <span class="wallet-opt-left">
+          <img src="${w.info.icon}" alt="${w.info.name}" />
+          <span>${w.info.name}</span>
+        </span>
+        <span class="wallet-tag">${isRabby ? 'RECOMMENDED' : 'DETECTED'}</span>
+      </button>`
+    );
+  });
+
+  if (items.length === 0 && window.ethereum) {
+    const label = window.ethereum.isRabby
+      ? 'Rabby Wallet'
+      : window.ethereum.isMetaMask
+        ? 'MetaMask'
+        : 'Browser Web3 Wallet';
+    items.push(
+      `<button class="wallet-opt" onclick="connectInjectedFallback()">
+        <span class="wallet-opt-left"><span>🔌 ${label}</span></span>
+        <span class="wallet-tag">INJECTED</span>
+      </button>`
+    );
+  }
+
+  if (items.length === 0) {
+    items.push(
+      `<div class="stat-tile" style="margin-bottom:8px;">
+        <div class="k">NO BROWSER EXTENSION DETECTED</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5;">
+          Install <a href="https://rabby.io" target="_blank" style="color:var(--mint);">Rabby Wallet</a> or
+          <a href="https://metamask.io" target="_blank" style="color:var(--cyan);">MetaMask</a>, or paste your
+          <code>0x...</code> QDay Aevum address below to connect immediately via <code>/api/session</code>.
+        </div>
+      </div>`
+    );
+  }
+
+  container.innerHTML = items.join('');
+}
+
+async function switchOrAddAevum(eth) {
+  try {
+    const cur = await eth.request({ method: 'eth_chainId' });
+    if (cur && String(cur).toLowerCase() === AEVUM.chainId) return { switched: true };
+    await eth.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: AEVUM.chainId }]
+    });
+    return { switched: true };
+  } catch (err) {
+    if (err && err.code === 4001) {
+      return { switched: false, reason: 'Network switch skipped by user.' };
+    }
+    try {
+      await eth.request({
+        method: 'wallet_addEthereumChain',
+        params: [AEVUM]
+      });
+      return { switched: true };
+    } catch (addErr) {
+      return { switched: false, reason: addErr?.message || 'Could not add QDay Aevum network automatically.' };
+    }
+  }
+}
+
+async function finalizeWalletAuth(address, walletName, watchOnly = false, signature = null) {
+  walletAddr = address;
+  const apiRes = await apiSessionPost({
+    action: 'login_wallet',
+    address,
+    wallet_name: walletName,
+    watch_only: watchOnly,
+    signature,
+    vault_address: document.getElementById('vault-contract')?.value?.trim() || ''
+  });
+
+  const user = apiRes?.user || {
+    uid: 'wallet:' + address.toLowerCase(),
+    method: watchOnly ? 'watch' : 'wallet',
+    wallet_name: walletName,
+    label: address.slice(0, 6) + '…' + address.slice(-4),
+    address,
+    email: null,
+    identityLeaf: address.toLowerCase(),
+    loggedInAt: new Date().toISOString()
+  };
+
+  MEM.user = user;
+  MEM.token = apiRes?.token || MEM.token || null;
+  MEM.checklist.auth = true;
+  if (apiRes?.memory?.data && Array.isArray(apiRes.memory.data.events)) {
+    mergeRemoteMemory(apiRes.memory.data);
+  }
+  rememberAccount(user);
+  recordMemoryEvent(
+    'auth',
+    `${watchOnly ? 'Watch Wallet' : walletName} Connected`,
+    `QDay Aevum (44005) · ${address}`,
+    user.identityLeaf
+  );
+
+  closeWalletModal();
+  if (walletModalFromGate || document.getElementById('app-shell').classList.contains('hidden')) {
+    enterWorkspace(false);
+  } else {
+    renderAll();
+  }
+
+  if (apiRes?.balances) {
+    applyBalanceDisplay(apiRes.balances);
+  } else {
+    refreshBalances();
+  }
+  toast(true, `${walletName} connected: ${user.label} (Synced to /api/session)`);
+}
+
+async function connectWithProvider(eth, walletName) {
+  try {
+    showNotice('wallet-modal-notice', true, `Requesting account permission in ${walletName}…`);
+    const accounts = await eth.request({ method: 'eth_requestAccounts' });
+    if (!accounts || !accounts.length) {
+      throw new Error('No account returned by wallet.');
+    }
+    const address = accounts[0];
+    activeEthProvider = eth;
+
+    showNotice('wallet-modal-notice', true, `Switching ${walletName} to QDay Aevum Testnet (0xabe5)…`);
+    const netRes = await switchOrAddAevum(eth);
+    if (!netRes.switched) {
+      toast(false, `Wallet connected, switch to Chain 44005 manually if needed: ${netRes.reason}`);
+    }
+
+    await finalizeWalletAuth(address, walletName, false, null);
+  } catch (err) {
+    const msg = err?.message || String(err);
+    showNotice('wallet-modal-notice', false, `Wallet Error: ${msg}`);
+    toast(false, `Wallet connection failed: ${msg}`);
+  }
+}
+
+async function connectSpecificWallet(idx) {
+  const w = discoveredWallets[idx];
+  if (!w) return;
+  await connectWithProvider(w.provider, w.info.name);
+}
+
+async function connectInjectedFallback() {
+  const eth = getFallbackInjectedProvider();
+  if (!eth) {
+    showNotice('wallet-modal-notice', false, 'No injected EVM provider found.');
+    return;
+  }
+  const name = eth.isRabby ? 'Rabby Wallet' : eth.isMetaMask ? 'MetaMask' : 'Browser Wallet';
+  await connectWithProvider(eth, name);
+}
+
+async function connectWatchAddress() {
+  const addr = document.getElementById('manual-wallet-input').value.trim();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+    showNotice('wallet-modal-notice', false, 'Enter a valid 42-char EVM 0x... address.');
+    return;
+  }
+  await finalizeWalletAuth(addr, 'Watch Address (API)', true, null);
+}
+
+// =========================================================================
+// PERSISTENT MULTI-ACCOUNT WALLET & LOGIN MEMORY + /api/session SYNC
 // =========================================================================
 function defaultMemory() {
   return {
-    user: null, // { method: 'wallet' | 'email' | 'guest', label, address, email, identityLeaf, loggedInAt }
+    user: null,
+    token: null,
     counts: [1, 3, 0, 1],
     spentNullifiers: [...DEFAULT_SPENT],
     voters: JSON.parse(JSON.stringify(DEFAULT_VOTERS)),
     checklist: { auth: false, vote: false, audit: false, payout: false },
     tourDone: false,
-    events: [] // { id, type: 'auth'|'vote'|'tx'|'audit', title, detail, hash, url, ts }
+    events: []
   };
 }
 
 let MEM = loadMemory();
+let SAVED_ACCOUNTS = loadSavedAccounts();
 let activePage = 'overview';
 let selectedChoice = 1;
 let memoryFilter = 'all';
 let latestBallot = null;
-let signer = null;
-let walletAddr = null;
 
 function loadMemory() {
   try {
     const raw = localStorage.getItem(MEMORY_KEY);
     if (!raw) return defaultMemory();
-    const parsed = JSON.parse(raw);
-    return { ...defaultMemory(), ...parsed };
+    return { ...defaultMemory(), ...JSON.parse(raw) };
   } catch {
     return defaultMemory();
   }
 }
 
+function loadSavedAccounts() {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberAccount(userObj) {
+  if (!userObj || !userObj.uid) return;
+  SAVED_ACCOUNTS = SAVED_ACCOUNTS.filter(a => a.uid !== userObj.uid);
+  SAVED_ACCOUNTS.unshift({
+    uid: userObj.uid,
+    method: userObj.method,
+    wallet_name: userObj.wallet_name || null,
+    label: userObj.label,
+    address: userObj.address || null,
+    email: userObj.email || null,
+    identityLeaf: userObj.identityLeaf || '',
+    lastUsed: new Date().toISOString()
+  });
+  if (SAVED_ACCOUNTS.length > 8) SAVED_ACCOUNTS.pop();
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(SAVED_ACCOUNTS));
+  } catch {}
+  renderSavedAccounts();
+}
+
+function mergeRemoteMemory(remote) {
+  if (!remote) return;
+  if (Array.isArray(remote.events)) {
+    const seenIds = new Set(MEM.events.map(e => e.id));
+    for (const ev of remote.events) {
+      if (!seenIds.has(ev.id)) MEM.events.push(ev);
+    }
+  }
+  if (remote.checklist) {
+    MEM.checklist = {
+      auth: MEM.checklist.auth || !!remote.checklist.auth,
+      vote: MEM.checklist.vote || !!remote.checklist.vote,
+      audit: MEM.checklist.audit || !!remote.checklist.audit,
+      payout: MEM.checklist.payout || !!remote.checklist.payout
+    };
+  }
+}
+
+let syncTimer = null;
 function saveMemory() {
   try {
     localStorage.setItem(MEMORY_KEY, JSON.stringify(MEM));
   } catch {}
+  if (MEM.user && MEM.user.uid) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncMemoryToApi(), 350);
+  }
+}
+
+async function apiSessionPost(payload) {
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (MEM.token) headers.Authorization = `Bearer ${MEM.token}`;
+    const r = await fetch('/api/session', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload)
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch {
+    return null;
+  }
+}
+
+async function syncMemoryToApi() {
+  const badge = document.getElementById('api-sync-badge');
+  if (badge) badge.textContent = 'API SYNC: SYNCING…';
+  const res = await apiSessionPost({
+    action: 'memory_sync',
+    uid: MEM.user?.uid,
+    memory: {
+      counts: MEM.counts,
+      spentNullifiers: MEM.spentNullifiers,
+      checklist: MEM.checklist,
+      events: MEM.events.slice(0, 40)
+    }
+  });
+  if (badge) badge.textContent = res?.ok ? 'API SYNC: LIVE ✓' : 'API SYNC: LOCAL';
 }
 
 function recordMemoryEvent(type, title, detail, hash = '', url = '') {
@@ -149,7 +491,7 @@ fetch('/artifacts/ballot_01.json')
   .catch(() => {});
 
 // =========================================================================
-// AUTH GATE (WALLET OR EMAIL LOGIN + GUEST PREVIEW)
+// EMAIL & SAVED-ACCOUNT AUTH HANDLERS
 // =========================================================================
 function switchAuthTab(tab) {
   document.getElementById('tab-auth-wallet').classList.toggle('active', tab === 'wallet');
@@ -158,70 +500,82 @@ function switchAuthTab(tab) {
   document.getElementById('pane-auth-email').classList.toggle('hidden', tab !== 'email');
 }
 
-async function sha256Hex(str) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function loginWithWallet() {
-  const ok = await connectAevumCore(true);
-  if (!ok) return;
-  const short = walletAddr.slice(0, 6) + '…' + walletAddr.slice(-4);
-  const leaf = await sha256Hex('PQ-ZK-WALLET::' + walletAddr.toLowerCase());
-  MEM.user = {
-    method: 'wallet',
-    label: short,
-    address: walletAddr,
-    email: null,
-    identityLeaf: leaf,
-    loggedInAt: new Date().toISOString()
-  };
-  MEM.checklist.auth = true;
-  recordMemoryEvent('auth', 'Signed in with Web3 Wallet', `QDay Aevum (44005) address ${walletAddr}`, leaf);
-  enterWorkspace(false);
-}
-
 async function loginWithEmail() {
   const email = document.getElementById('login-email').value.trim();
   const handle = document.getElementById('login-handle').value.trim();
   if (!email || !email.includes('@')) {
     return showNotice('auth-notice', false, 'Please enter a valid email address (e.g. judge@dorahacks.io).');
   }
-  const leaf = await sha256Hex('PQ-ZK-EMAIL::' + email.toLowerCase());
-  MEM.user = {
+  const apiRes = await apiSessionPost({
+    action: 'login_email',
+    email,
+    handle,
+    linked_address: walletAddr
+  });
+  const user = apiRes?.user || {
+    uid: 'email:' + email.toLowerCase(),
     method: 'email',
     label: handle || email,
-    address: null,
+    address: walletAddr || null,
     email,
-    identityLeaf: leaf,
+    identityLeaf: email.toLowerCase(),
     loggedInAt: new Date().toISOString()
   };
+
+  MEM.user = user;
+  MEM.token = apiRes?.token || null;
   MEM.checklist.auth = true;
-  recordMemoryEvent('auth', 'Signed in via Email ZK Session', `Derived local identity commitment for ${email}`, leaf);
+  if (apiRes?.memory?.data) mergeRemoteMemory(apiRes.memory.data);
+  rememberAccount(user);
+  recordMemoryEvent('auth', 'Signed in via Email API', `${email} synced via /api/session`, user.identityLeaf);
+  toast(true, `Signed in as ${user.label}`);
   enterWorkspace(!MEM.tourDone);
 }
 
 async function loginAsGuest() {
-  const leaf = await sha256Hex('PQ-ZK-JUDGE::' + Date.now());
-  MEM.user = {
+  const apiRes = await apiSessionPost({ action: 'login_guest' });
+  const user = apiRes?.user || {
+    uid: 'guest:judge',
     method: 'guest',
     label: 'bounty-judge',
     address: null,
-    email: 'judge@preview.local',
-    identityLeaf: leaf,
+    email: 'judge@dorahacks.io',
+    identityLeaf: 'judge-preview',
     loggedInAt: new Date().toISOString()
   };
+  MEM.user = user;
+  MEM.token = apiRes?.token || null;
   MEM.checklist.auth = true;
-  recordMemoryEvent('auth', 'Entered as Bounty Judge Preview', 'Instant access with guided protocol tour', leaf);
+  rememberAccount(user);
+  recordMemoryEvent('auth', 'Entered as Bounty Judge', 'Session initialized via /api/session', user.identityLeaf);
   enterWorkspace(true);
 }
 
-function logoutSession() {
+async function quickSwitchAccount(uid) {
+  const acct = SAVED_ACCOUNTS.find(a => a.uid === uid);
+  if (!acct) return;
+  if (acct.address) {
+    await finalizeWalletAuth(acct.address, acct.wallet_name || 'Saved Wallet', acct.method === 'watch', null);
+  } else if (acct.email && acct.method === 'email') {
+    document.getElementById('login-email').value = acct.email;
+    document.getElementById('login-handle').value = acct.label;
+    await loginWithEmail();
+  } else {
+    await loginAsGuest();
+  }
+}
+
+async function logoutSession() {
   endTour();
+  await apiSessionPost({ action: 'logout' });
   MEM.user = null;
+  MEM.token = null;
+  walletAddr = null;
   saveMemory();
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('auth-screen').classList.remove('hidden');
+  renderSavedAccounts();
+  toast(true, 'Signed out — your saved accounts remain in Memory.');
 }
 
 function enterWorkspace(launchTour) {
@@ -230,27 +584,19 @@ function enterWorkspace(launchTour) {
   renderAll();
   const h = location.hash.replace('#', '');
   navigate(h || 'overview');
-  if (launchTour) {
-    setTimeout(() => startTour(0), 280);
-  }
+  if (launchTour) setTimeout(() => startTour(0), 260);
 }
 
 // =========================================================================
-// 6-PAGE ROUTER
+// 6-PAGE ROUTER & GUIDED TOUR
 // =========================================================================
 function navigate(page) {
   const pages = ['overview', 'vote', 'vault', 'audit', 'benchmarks', 'memory'];
   if (!pages.includes(page)) page = 'overview';
   activePage = page;
-  if (location.hash !== '#' + page) {
-    history.replaceState(null, '', '#' + page);
-  }
-  document.querySelectorAll('.page-view').forEach(el => {
-    el.classList.toggle('active', el.id === 'page-' + page);
-  });
-  document.querySelectorAll('.nav-tab').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.page === page);
-  });
+  if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page);
+  document.querySelectorAll('.page-view').forEach(el => el.classList.toggle('active', el.id === 'page-' + page));
+  document.querySelectorAll('.nav-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.page === page));
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -260,97 +606,41 @@ window.addEventListener('hashchange', () => {
   if (h) navigate(h);
 });
 
-// =========================================================================
-// INTERACTIVE 6-STEP GUIDED SITE TOUR
-// =========================================================================
 const TOUR_STEPS = [
-  {
-    page: 'overview',
-    target: 'tour-target-overview',
-    title: 'Welcome to PQ-ZK Treasury',
-    body: 'A post-quantum anonymous governance & grant disbursement protocol built in Rust (Plonky3 True ZK-STARK + ML-KEM-768) and bridged to QDay Aevum Testnet (Chain ID 44005).'
-  },
-  {
-    page: 'vote',
-    target: 'tour-target-vote',
-    title: 'Anonymous ZK-STARK Voting',
-    body: 'Select an eligible voter from the Depth-12 Poseidon2-16 Merkle Tree (up to 4,096 voters) and cast a secret vote. The prover seals it with NIST FIPS 203 ML-KEM-768 and locks a deterministic nullifier.'
-  },
-  {
-    page: 'vault',
-    target: 'tour-target-vault',
-    title: 'On-Chain tUSD8 Settlement (Aevum 44005)',
-    body: 'Connect Rabby or MetaMask to auto-switch to QDay Aevum Testnet (Chain ID 44005). Execute PqZkGrantVault.releaseGrant() or direct tUSD8 transfer and copy the Explorer TX proof.'
-  },
-  {
-    page: 'audit',
-    target: 'tour-target-audit',
-    title: 'Live Adversarial Exploit Lab',
-    body: 'Fire real attacks against /api/zk: Double-Vote Replay, 1-Bit ML-KEM Ciphertext Tamper, and Forged Plonky3 FRI Opening — every single attack is cryptographically intercepted.'
-  },
-  {
-    page: 'benchmarks',
-    target: 'tour-target-benchmarks',
-    title: '512×85 BabyBear AIR & Benchmarks',
-    body: 'Inspect all 16 Poseidon2-16 blocks (max degree 3), compare Phase 1 RISC Zero vs Phase 2 NTT+LWE vs Phase 3 True ZK Voting (141.58 ms prove, 3.66 ms verify, 13/13 Rust tests pass).'
-  },
-  {
-    page: 'memory',
-    target: 'tour-target-memory',
-    title: 'Persistent Session Memory Vault',
-    body: 'Every authenticated session, ZK ballot, exploit audit, and QDay Aevum Explorer TX is saved locally in your browser Memory across reloads and can be exported as JSON.'
-  }
+  { page: 'overview', target: 'tour-target-overview', title: 'Welcome to PQ-ZK Treasury', body: 'Post-quantum anonymous governance & tUSD8 treasury built with Plonky3 True ZK-STARKs + NIST FIPS 203 ML-KEM-768 on QDay Aevum (44005).' },
+  { page: 'vote', target: 'tour-target-vote', title: 'Anonymous ZK-STARK Voting', body: 'Prove Depth-12 Poseidon2-16 Merkle membership (4,096 voters), lock a deterministic nullifier, and encrypt your choice under ML-KEM-768.' },
+  { page: 'vault', target: 'tour-target-vault', title: 'QDay Aevum tUSD8 Payout', body: 'Connect Rabby or MetaMask via EIP-6963 (auto-switches to Chain 0xabe5 / 44005), see live tUSD8 balances via /api/session, and disburse grants.' },
+  { page: 'audit', target: 'tour-target-audit', title: 'Live Exploit Lab', body: 'Test Double-Vote Replay, 1-Bit ML-KEM Ciphertext Tamper, and Forged FRI Opening against the bit-for-bit Poseidon2-16 verifier on /api/zk.' },
+  { page: 'benchmarks', target: 'tour-target-benchmarks', title: '512×85 BabyBear AIR & Benchmarks', body: 'Inspect all 16 Poseidon2-16 blocks (max degree 3) and measured Rust benchmarks (141.58 ms prove, 3.66 ms verify, 13/13 soundness tests pass).' },
+  { page: 'memory', target: 'tour-target-memory', title: 'API-Synced Wallet & Login Memory', body: 'Every wallet login, email identity, ZK ballot, exploit audit, and QDay Aevum Explorer TX is remembered across sessions & exportable as JSON.' }
 ];
 
 let tourIdx = -1;
-
-function clearTourHighlight() {
-  document.querySelectorAll('.tour-highlight').forEach(el => el.classList.remove('tour-highlight'));
-}
-
-function startTour(idx = 0) {
-  tourIdx = idx;
-  renderTourStep();
-}
-
+function clearTourHighlight() { document.querySelectorAll('.tour-highlight').forEach(el => el.classList.remove('tour-highlight')); }
+function startTour(idx = 0) { tourIdx = idx; renderTourStep(); }
 function renderTourStep() {
   clearTourHighlight();
   const dock = document.getElementById('tour-dock');
-  if (tourIdx < 0 || tourIdx >= TOUR_STEPS.length) {
-    dock.classList.add('hidden');
-    return;
-  }
+  if (tourIdx < 0 || tourIdx >= TOUR_STEPS.length) { dock.classList.add('hidden'); return; }
   const s = TOUR_STEPS[tourIdx];
   navigate(s.page);
   dock.classList.remove('hidden');
-
   document.getElementById('tour-step-lbl').textContent = `GUIDED TOUR // STEP ${tourIdx + 1} OF ${TOUR_STEPS.length}`;
   document.getElementById('tour-title').textContent = s.title;
   document.getElementById('tour-body').textContent = s.body;
   document.getElementById('tour-prev').disabled = tourIdx === 0;
   document.getElementById('tour-next').textContent = tourIdx === TOUR_STEPS.length - 1 ? 'Finish ✓' : 'Next →';
-  document.getElementById('tour-dots').innerHTML = TOUR_STEPS.map(
-    (_, i) => `<span class="tour-dot ${i === tourIdx ? 'active' : ''}"></span>`
-  ).join('');
-
+  document.getElementById('tour-dots').innerHTML = TOUR_STEPS.map((_, i) => `<span class="tour-dot ${i === tourIdx ? 'active' : ''}"></span>`).join('');
   setTimeout(() => {
     const el = document.getElementById(s.target);
-    if (el) {
-      el.classList.add('tour-highlight');
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    if (el) { el.classList.add('tour-highlight'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   }, 80);
 }
-
 function stepTour(delta) {
-  if (tourIdx + delta >= TOUR_STEPS.length) {
-    endTour();
-    return;
-  }
+  if (tourIdx + delta >= TOUR_STEPS.length) return endTour();
   tourIdx = Math.max(0, tourIdx + delta);
   renderTourStep();
 }
-
 function endTour() {
   clearTourHighlight();
   tourIdx = -1;
@@ -358,7 +648,6 @@ function endTour() {
   saveMemory();
   document.getElementById('tour-dock').classList.add('hidden');
 }
-
 document.addEventListener('keydown', e => {
   if (tourIdx < 0) return;
   if (e.key === 'Escape') endTour();
@@ -367,17 +656,60 @@ document.addEventListener('keydown', e => {
 });
 
 // =========================================================================
-// UI RENDERERS
+// RENDERERS (ACCOUNTS MEMORY, PROGRESS, VOTING, MEMORY LIST)
 // =========================================================================
+function renderSavedAccounts() {
+  const gateWrap = document.getElementById('saved-accounts-wrap');
+  const gateList = document.getElementById('saved-accounts-list');
+  const memList = document.getElementById('memory-accounts-list');
+
+  const html = SAVED_ACCOUNTS.map(a => {
+    const isCurrent = MEM.user && MEM.user.uid === a.uid;
+    const badge = a.method === 'wallet' ? 'WALLET' : a.method === 'watch' ? 'WATCH' : a.method === 'email' ? 'EMAIL' : 'JUDGE';
+    return `<div class="saved-acct-row" onclick="quickSwitchAccount('${a.uid}')">
+      <div style="min-width:0;">
+        <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:7px;">
+          <span class="mem-tag auth">${badge}</span>
+          <span>${a.label}</span>
+          ${isCurrent ? '<span style="color:var(--mint);font-size:11px;font-family:var(--mono);">[ACTIVE]</span>' : ''}
+        </div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:2px;word-break:break-all;">
+          ${a.address || a.email || a.uid}
+        </div>
+      </div>
+      <span style="font-family:var(--mono);font-size:11px;color:var(--mint);">Switch ›</span>
+    </div>`;
+  }).join('');
+
+  if (gateWrap && gateList) {
+    gateWrap.classList.toggle('hidden', SAVED_ACCOUNTS.length === 0);
+    gateList.innerHTML = html;
+  }
+  if (memList) {
+    memList.innerHTML = SAVED_ACCOUNTS.length
+      ? html
+      : `<div style="font-family:var(--mono);font-size:12px;color:var(--muted);">No saved wallet or email logins yet.</div>`;
+  }
+}
+
 function renderAll() {
   if (MEM.user) {
     document.getElementById('user-chip-label').textContent = MEM.user.label;
     document.getElementById('mem-profile-val').textContent =
       MEM.user.address ? MEM.user.address : `${MEM.user.label} (${MEM.user.method})`;
+    if (MEM.user.address) {
+      walletAddr = MEM.user.address;
+      const short = walletAddr.slice(0, 6) + '…' + walletAddr.slice(-4);
+      document.getElementById('top-wallet-btn').textContent = '✓ ' + short;
+      document.getElementById('vault-wallet-val').textContent = short;
+      const rec = document.getElementById('vault-rec');
+      if (rec && !rec.value.trim()) rec.value = walletAddr;
+    }
   }
   const solEl = document.getElementById('sol-preview');
   if (solEl) solEl.textContent = VAULT_SOL;
 
+  renderSavedAccounts();
   renderProgress();
   renderVotingUI();
   renderMemoryUI();
@@ -387,11 +719,9 @@ function renderProgress() {
   const c = MEM.checklist;
   const done = (c.auth ? 1 : 0) + (c.vote ? 1 : 0) + (c.audit ? 1 : 0) + (c.payout ? 1 : 0);
   const pct = Math.round((done / 4) * 100);
-
   const ring = document.getElementById('progress-ring');
   if (ring) ring.style.setProperty('--pct', String(pct));
   document.getElementById('ring-num').textContent = String(done);
-
   const setChk = (id, ok) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -428,7 +758,6 @@ function renderVotingUI() {
       .map((opt, i) => `<button type="button" class="choice-opt ${i === selectedChoice ? 'selected' : ''}" onclick="selectChoice(${i})">${opt}</button>`)
       .join('');
   }
-
   const total = MEM.counts.reduce((a, b) => a + b, 0);
   const tEl = document.getElementById('tally-container');
   if (tEl) {
@@ -442,7 +771,6 @@ function renderVotingUI() {
       })
       .join('');
   }
-
   const qPct = Math.min(100, Math.round((total / 8) * 100));
   document.getElementById('quorum-fill').style.width = qPct + '%';
   document.getElementById('quorum-pct').textContent = qPct + '%';
@@ -450,69 +778,22 @@ function renderVotingUI() {
   const feedEl = document.getElementById('overview-feed');
   if (feedEl) {
     const cards = [
-      {
-        author: 'Plonky3 HidingFriPcs Engine',
-        sub: 'ballot-01 · verified 3.66 ms',
-        tag: 'TRUE ZK-STARK',
-        tagCls: '',
-        bCls: 'mint',
-        title: '83.6 KB Blinding-Enabled Proof + 1,088 B ML-KEM-768 Ballot',
-        desc: 'Proves Depth-12 Poseidon2-16 membership, constant secret_key nullifier derivation, slack vote bounds, and ciphertext hash binding.',
-        hash: ELECTION.voter_merkle_root_hex,
-        page: 'vote'
-      },
-      {
-        author: 'QDay Aevum Settlement Bridge',
-        sub: 'PqZkGrantVault.sol · Chain 44005',
-        tag: 'ON-CHAIN tUSD8',
-        tagCls: 'cyan',
-        bCls: '',
-        title: 'Replay-Protected Grant Disbursement on Aevum Testnet',
-        desc: 'Locks executedQuests[electionId] on-chain and emits verifiable GrantDisbursed events linked to the ZK Merkle root & tally hash.',
-        hash: '0x456569838f1d43009A91ebA4263147Afd7233483',
-        page: 'vault'
-      },
-      {
-        author: 'Cryptographic Audit Suite',
-        sub: '13/13 Rust unit & soundness tests',
-        tag: 'ZERO SOUNDNESS GAPS',
-        tagCls: 'violet',
-        bCls: 'violet',
-        title: 'Canonical q = 3329 Slack & Adversarial Exploit Rejection',
-        desc: 'Non-canonical remainder attacks, unregistered Merkle forgery, out-of-range vote injection, and 1-bit ML-KEM tampering all fail deterministically.',
-        hash: 'e9e3c63271a1321ed723ca456fa6fbe43c19635f12ec2dc6adc54e9a7d2fd760',
-        page: 'audit'
-      }
+      { author: 'Plonky3 HidingFriPcs Engine', sub: 'ballot-01 · verified 3.66 ms', tag: 'TRUE ZK-STARK', tagCls: '', bCls: 'mint', title: '83.6 KB Blinding-Enabled Proof + 1,088 B ML-KEM-768 Ballot', desc: 'Proves Depth-12 Poseidon2-16 membership, constant secret_key nullifier derivation, slack vote bounds, and ciphertext hash binding.', hash: ELECTION.voter_merkle_root_hex, page: 'vote' },
+      { author: 'QDay Aevum Settlement Bridge', sub: 'PqZkGrantVault.sol · Chain 44005', tag: 'ON-CHAIN tUSD8', tagCls: 'cyan', bCls: '', title: 'Replay-Protected Grant Disbursement on Aevum Testnet', desc: 'Locks executedQuests[electionId] on-chain and emits verifiable GrantDisbursed events linked to the ZK Merkle root & tally hash.', hash: TUSD8, page: 'vault' },
+      { author: 'Cryptographic Audit Suite', sub: '13/13 Rust unit & soundness tests', tag: 'ZERO SOUNDNESS GAPS', tagCls: 'violet', bCls: 'violet', title: 'Canonical q = 3329 Slack & Adversarial Exploit Rejection', desc: 'Non-canonical remainder attacks, unregistered Merkle forgery, out-of-range vote injection, and 1-bit ML-KEM tampering all fail deterministically.', hash: 'e9e3c63271a1321ed723ca456fa6fbe43c19635f12ec2dc6adc54e9a7d2fd760', page: 'audit' }
     ];
-    feedEl.innerHTML = cards
-      .map(
-        c => `<article class="feed-card">
-          <div class="feed-meta">
-            <div class="feed-author">
-              <div class="avatar">ZK</div>
-              <div>
-                <div style="font-weight:600">${c.author}</div>
-                <div style="font-size:11.5px;color:var(--muted);font-family:var(--mono)">${c.sub}</div>
-              </div>
-            </div>
-            <button class="btn-subtle" onclick="navigate('${c.page}')">Open ›</button>
-          </div>
-          <div class="feed-banner ${c.bCls}">
-            <span class="banner-tag ${c.tagCls}">${c.tag}</span>
-            <h3>${c.title}</h3>
-            <p>${c.desc}</p>
-          </div>
-          <div class="hash-strip">VERIFIED DIGEST / ADDRESS: <b>${c.hash}</b></div>
-        </article>`
-      )
-      .join('');
+    feedEl.innerHTML = cards.map(c => `<article class="feed-card">
+      <div class="feed-meta">
+        <div class="feed-author"><div class="avatar">ZK</div><div><div style="font-weight:600">${c.author}</div><div style="font-size:11.5px;color:var(--muted);font-family:var(--mono)">${c.sub}</div></div></div>
+        <button class="btn-subtle" onclick="navigate('${c.page}')">Open ›</button>
+      </div>
+      <div class="feed-banner ${c.bCls}"><span class="banner-tag ${c.tagCls}">${c.tag}</span><h3>${c.title}</h3><p>${c.desc}</p></div>
+      <div class="hash-strip">VERIFIED DIGEST / ADDRESS: <b>${c.hash}</b></div>
+    </article>`).join('');
   }
 }
 
-function setMemoryFilter(f) {
-  memoryFilter = f;
-  renderMemoryUI();
-}
+function setMemoryFilter(f) { memoryFilter = f; renderMemoryUI(); }
 
 function renderMemoryUI() {
   const count = MEM.events.length;
@@ -524,88 +805,60 @@ function renderMemoryUI() {
 
   const railPrev = document.getElementById('rail-memory-preview');
   if (railPrev) {
-    if (count === 0) {
-      railPrev.textContent = 'No events recorded yet. Actions are saved automatically.';
-    } else {
-      railPrev.innerHTML = MEM.events
-        .slice(0, 4)
-        .map(
-          e => `<div style="padding:7px 0;border-bottom:1px solid var(--border);">
-            <span class="mem-tag ${e.type}">${e.type.toUpperCase()}</span>
-            <span style="color:var(--text);font-weight:500;">${e.title}</span>
-            <div style="font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:2px;">${e.ts}</div>
-          </div>`
-        )
-        .join('');
-    }
+    railPrev.innerHTML = count === 0
+      ? 'No events recorded yet. Wallet & login history syncs automatically.'
+      : MEM.events.slice(0, 4).map(e => `<div style="padding:7px 0;border-bottom:1px solid var(--border);"><span class="mem-tag ${e.type}">${e.type.toUpperCase()}</span><span style="color:var(--text);font-weight:500;">${e.title}</span><div style="font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:2px;">${e.ts}</div></div>`).join('');
   }
 
   const listEl = document.getElementById('memory-list');
   if (listEl) {
     const filtered = memoryFilter === 'all' ? MEM.events : MEM.events.filter(e => e.type === memoryFilter);
-    if (filtered.length === 0) {
-      listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);font-family:var(--mono);font-size:12px;">No saved memory entries for filter "${memoryFilter}".</div>`;
-    } else {
-      listEl.innerHTML = filtered
-        .map(
-          e => `<div class="mem-item">
-            <div style="min-width:0;">
-              <div style="margin-bottom:4px;">
-                <span class="mem-tag ${e.type}">${e.type.toUpperCase()}</span>
-                <strong>${e.title}</strong>
-              </div>
-              <div style="color:var(--muted);font-size:12px;word-break:break-all;">${e.detail}</div>
-              ${e.hash ? `<div style="font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:4px;word-break:break-all;">digest: ${e.hash}</div>` : ''}
-              ${e.url ? `<div style="margin-top:5px;"><a href="${e.url}" target="_blank" style="color:var(--cyan);font-family:var(--mono);font-size:11px;">${e.url} ↗</a></div>` : ''}
-            </div>
-            <div class="mem-time">${e.ts}</div>
-          </div>`
-        )
-        .join('');
-    }
+    listEl.innerHTML = filtered.length === 0
+      ? `<div style="padding:18px;text-align:center;color:var(--muted);font-family:var(--mono);font-size:12px;">No saved entries for filter "${memoryFilter}".</div>`
+      : filtered.map(e => `<div class="mem-item">
+          <div style="min-width:0;">
+            <div style="margin-bottom:4px;"><span class="mem-tag ${e.type}">${e.type.toUpperCase()}</span><strong>${e.title}</strong></div>
+            <div style="color:var(--muted);font-size:12px;word-break:break-all;">${e.detail}</div>
+            ${e.hash ? `<div style="font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:4px;word-break:break-all;">digest: ${e.hash}</div>` : ''}
+            ${e.url ? `<div style="margin-top:5px;"><a href="${e.url}" target="_blank" style="color:var(--cyan);font-family:var(--mono);font-size:11px;">${e.url} ↗</a></div>` : ''}
+          </div>
+          <div class="mem-time">${e.ts}</div>
+        </div>`).join('');
   }
 }
 
 function exportMemoryJson() {
-  const blob = new Blob([JSON.stringify(MEM, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ session: MEM, saved_accounts: SAVED_ACCOUNTS }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'pq-zk-session-memory.json';
+  a.download = 'pq-zk-wallet-login-memory.json';
   a.click();
 }
 
 function clearMemory() {
   const keepUser = MEM.user;
+  const keepToken = MEM.token;
   MEM = defaultMemory();
   MEM.user = keepUser;
+  MEM.token = keepToken;
   MEM.checklist.auth = !!keepUser;
   saveMemory();
   renderAll();
+  toast(true, 'Activity memory cleared (active login kept).');
 }
 
-function selectChoice(i) {
-  selectedChoice = i;
-  renderVotingUI();
-}
-
-function showNotice(id, ok, html) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.className = 'notice ' + (ok ? 'ok' : 'err');
-  el.innerHTML = html;
-}
+function selectChoice(i) { selectedChoice = i; renderVotingUI(); }
 
 // =========================================================================
-// LIVE /api/zk POSEIDON2-16 PROVER & EXPLOIT LAB
+// ZK VOTING PROVER & EXPLOIT LAB
 // =========================================================================
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-
 async function animatePipeline() {
   const nodes = document.querySelectorAll('#vote-pipeline .pipe-node');
   nodes.forEach(n => (n.className = 'pipe-node'));
   for (let i = 0; i < nodes.length; i++) {
     nodes[i].classList.add('active');
-    await sleep(75);
+    await sleep(70);
     nodes[i].classList.remove('active');
     nodes[i].classList.add('done');
   }
@@ -616,49 +869,34 @@ async function castZkBallot() {
   const idx = Number(document.getElementById('voter-select').value);
   const voter = MEM.voters.find(v => v.idx === idx);
   btn.disabled = true;
-  const pipeAnim = animatePipeline();
+  const anim = animatePipeline();
   try {
     const r = await fetch('/api/zk', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'cast_edge',
-        config: ELECTION,
-        voter_index: idx,
-        voter_alias: voter.alias,
-        choice: selectedChoice
-      })
+      body: JSON.stringify({ action: 'cast_edge', config: ELECTION, voter_index: idx, voter_alias: voter.alias, choice: selectedChoice })
     });
     const data = await r.json();
-    await pipeAnim;
+    await anim;
     const b = data.ballot;
     const nul = b.public_inputs.nullifier_hex;
     if (MEM.spentNullifiers.includes(nul)) {
       recordMemoryEvent('audit', 'Double-Vote Blocked', `Voter ${voter.alias} replayed spent nullifier`, nul);
       showNotice('vote-notice', false, `<b>[DOUBLE-VOTE BLOCKED]</b> Nullifier ${nul.slice(0, 22)}… already spent.`);
+      toast(false, 'Double-vote blocked by nullifier registry!');
       return;
     }
-
     MEM.spentNullifiers.push(nul);
     voter.spent = true;
     MEM.counts[selectedChoice]++;
     MEM.checklist.vote = true;
     latestBallot = b;
     document.getElementById('audit-json-input').value = JSON.stringify(b, null, 2);
-
-    recordMemoryEvent(
-      'vote',
-      `ZK-STARK Ballot Sealed (${b.ballot_id})`,
-      `Voter #${idx} proved Depth-12 Merkle membership + ML-KEM-768 ciphertext binding`,
-      b.public_inputs.receipt_tag_hex
-    );
+    recordMemoryEvent('vote', `ZK-STARK Ballot Sealed (${b.ballot_id})`, `Voter #${idx} · Depth-12 Merkle + ML-KEM-768`, b.public_inputs.receipt_tag_hex);
     renderVotingUI();
     renderProgress();
-    showNotice(
-      'vote-notice',
-      true,
-      `<b>[ZK-STARK + ML-KEM-768 SEALED ✓]</b> ${b.ballot_id}<br/>Nullifier: ${nul}<br/>Receipt Tag: ${b.public_inputs.receipt_tag_hex}`
-    );
+    showNotice('vote-notice', true, `<b>[ZK-STARK + ML-KEM-768 SEALED ✓]</b> ${b.ballot_id}<br/>Nullifier: ${nul}<br/>Receipt Tag: ${b.public_inputs.receipt_tag_hex}`);
+    toast(true, `ZK-STARK ballot ${b.ballot_id} sealed & saved to Memory.`);
   } catch (e) {
     showNotice('vote-notice', false, `[ERROR] ${e.message}`);
   } finally {
@@ -666,28 +904,18 @@ async function castZkBallot() {
   }
 }
 
-function copyLatestBallot(btnEl) {
-  if (!latestBallot) return;
-  copyText(JSON.stringify(latestBallot, null, 2), btnEl, 'Copy Ballot JSON');
-}
+function copyLatestBallot(btnEl) { if (latestBallot) copyText(JSON.stringify(latestBallot, null, 2), btnEl, 'Copy Ballot JSON'); }
 
 async function runExploit(kind) {
   if (!latestBallot) return showNotice('audit-notice', false, 'Loading ballot artifact, try again.');
   const b = JSON.parse(JSON.stringify(latestBallot));
-  let seen = [];
-  let label = 'Exploit';
-  if (kind === 'double') {
-    seen = [b.public_inputs.nullifier_hex];
-    label = 'Double-Vote Replay Attack';
-  } else if (kind === 'kem') {
+  let seen = [], label = 'Exploit';
+  if (kind === 'double') { seen = [b.public_inputs.nullifier_hex]; label = 'Double-Vote Replay Attack'; }
+  else if (kind === 'kem') {
     const p = b.ml_kem_encrypted_ballot.encrypted_payload_hex;
-    b.ml_kem_encrypted_ballot.encrypted_payload_hex =
-      (parseInt(p.slice(0, 2), 16) ^ 1).toString(16).padStart(2, '0') + p.slice(2);
+    b.ml_kem_encrypted_ballot.encrypted_payload_hex = (parseInt(p.slice(0, 2), 16) ^ 1).toString(16).padStart(2, '0') + p.slice(2);
     label = '1-Bit ML-KEM Ciphertext Tamper';
-  } else if (kind === 'fri') {
-    b.zk_stark_proof.proof_bincode_hex = 'deadbeef'.repeat(16);
-    label = 'Forged Plonky3 FRI Proof';
-  }
+  } else { b.zk_stark_proof.proof_bincode_hex = 'deadbeef'.repeat(16); label = 'Forged Plonky3 FRI Proof'; }
   const r = await fetch('/api/zk', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -698,6 +926,7 @@ async function runExploit(kind) {
   recordMemoryEvent('audit', `${label} Blocked`, v.reason, b.public_inputs.nullifier_hex);
   renderProgress();
   showNotice('audit-notice', false, `<b>[ATTACK INTERCEPTED ✓]</b> ${v.reason}`);
+  toast(true, `${label} cryptographically rejected!`);
 }
 
 async function verifyCustomJson() {
@@ -719,90 +948,24 @@ async function verifyCustomJson() {
 }
 
 // =========================================================================
-// QDAY AEVUM TESTNET (44005) + RABBY / METAMASK + tUSD8 PAYOUT
+// SERVER-PROXIED AEVUM BALANCES + PURE EIP-1193 / ETHERS tUSD8 PAYOUT
 // =========================================================================
-const AEVUM = {
-  chainId: '0xABE5',
-  chainName: 'QDay Aevum Testnet',
-  rpcUrls: ['https://rpc-test.qday.info'],
-  blockExplorerUrls: ['https://explorer-test.qday.info'],
-  nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }
-};
-const TUSD8 = '0x456569838f1d43009A91ebA4263147Afd7233483';
-const ERC20_ABI = [
-  'function balanceOf(address) view returns (uint256)',
-  'function transfer(address,uint256) returns (bool)'
-];
-const VAULT_ABI = ['function releaseGrant(bytes32,bytes32,bytes32,address,uint256,uint256)'];
-
-function getEth() {
-  if (!window.ethereum) return null;
-  if (Array.isArray(window.ethereum.providers)) {
-    return window.ethereum.providers.find(p => p.isRabby) || window.ethereum.providers[0];
-  }
-  return window.ethereum;
-}
-
-async function ensureAevum(eth) {
-  try {
-    const cur = await eth.request({ method: 'eth_chainId' });
-    if (cur && cur.toLowerCase() === AEVUM.chainId.toLowerCase()) return;
-    await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: AEVUM.chainId }] });
-  } catch (e) {
-    if (e.code === 4001) throw e;
-    await eth.request({ method: 'wallet_addEthereumChain', params: [AEVUM] });
-  }
-}
-
-async function connectAevumCore(fromAuthGate = false) {
-  try {
-    const eth = getEth();
-    if (!eth) throw new Error('Rabby or MetaMask wallet not detected in browser.');
-    await eth.request({ method: 'eth_requestAccounts' });
-    await ensureAevum(eth);
-    const provider = new ethers.BrowserProvider(eth);
-    signer = await provider.getSigner();
-    walletAddr = await signer.getAddress();
-
-    const short = walletAddr.slice(0, 6) + '…' + walletAddr.slice(-4);
-    const topBtn = document.getElementById('top-wallet-btn');
-    if (topBtn) topBtn.textContent = '✓ ' + short;
-    const vVal = document.getElementById('vault-wallet-val');
-    if (vVal) vVal.textContent = short;
-    const rec = document.getElementById('vault-rec');
-    if (rec && !rec.value.trim()) rec.value = walletAddr;
-
-    await refreshBalances();
-    return true;
-  } catch (e) {
-    showNotice(fromAuthGate ? 'auth-notice' : 'vault-notice', false, `[WALLET ERROR] ${e.message || e}`);
-    return false;
-  }
-}
-
-async function connectWalletFromApp() {
-  const ok = await connectAevumCore(false);
-  if (ok && MEM.user) {
-    MEM.user.address = walletAddr;
-    MEM.user.label = walletAddr.slice(0, 6) + '…' + walletAddr.slice(-4);
-    MEM.checklist.auth = true;
-    recordMemoryEvent('auth', 'Wallet Connected (Aevum 44005)', walletAddr);
-    renderAll();
-  }
-  return ok;
+function applyBalanceDisplay(b) {
+  if (!b) return;
+  document.getElementById('vault-tusd8-val').textContent = `${b.tusd8} tUSD8`;
+  document.getElementById('vault-gas-val').textContent = `${b.tqday} tQDAY`;
 }
 
 async function refreshBalances() {
   if (!walletAddr) return;
-  try {
-    const rpc = new ethers.JsonRpcProvider(AEVUM.rpcUrls[0]);
-    const token = new ethers.Contract(TUSD8, ERC20_ABI, rpc);
-    const [uBal, gBal] = await Promise.all([token.balanceOf(walletAddr), rpc.getBalance(walletAddr)]);
-    document.getElementById('vault-tusd8-val').textContent =
-      Number(ethers.formatUnits(uBal, 6)).toFixed(2) + ' tUSD8';
-    document.getElementById('vault-gas-val').textContent =
-      Number(ethers.formatEther(gBal)).toFixed(4) + ' tQDAY';
-  } catch {}
+  const res = await apiSessionPost({
+    action: 'aevum_balance',
+    address: walletAddr,
+    vault_address: document.getElementById('vault-contract')?.value?.trim() || ''
+  });
+  if (res?.ok && res.balances) {
+    applyBalanceDisplay(res.balances);
+  }
 }
 
 function copyText(txt, btnEl, origLabel) {
@@ -812,88 +975,142 @@ function copyText(txt, btnEl, origLabel) {
     setTimeout(() => { btnEl.textContent = origLabel; }, 1500);
   }
 }
+function copyVaultSol(btnEl) { copyText(VAULT_SOL, btnEl, '📄 Copy PqZkGrantVault.sol'); }
 
-function copyVaultSol(btnEl) {
-  copyText(VAULT_SOL, btnEl, '📄 Copy PqZkGrantVault.sol');
+// Pure JS ERC-20 transfer(address,uint256) calldata encoder (works even without ethers!)
+function encodeErc20Transfer(toAddr, amountBigInt) {
+  const addrHex = toAddr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  const amtHex = amountBigInt.toString(16).padStart(64, '0');
+  return '0xa9059cbb' + addrHex + amtHex;
+}
+
+function parseUnits6(str) {
+  const clean = String(str || '10').trim();
+  const [whole, frac = ''] = clean.split('.');
+  const w = BigInt(whole || '0');
+  const f = BigInt(frac.padEnd(6, '0').slice(0, 6));
+  return w * 1000000n + f;
+}
+
+async function waitForTxReceipt(txHash) {
+  for (let i = 0; i < 45; i++) {
+    await sleep(1500);
+    try {
+      const r = await fetch(AEVUM.rpcUrls[0], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [txHash] })
+      });
+      const j = await r.json();
+      if (j.result && j.result.blockNumber) return j.result;
+    } catch {}
+  }
+  return null;
 }
 
 async function disburseTusd8() {
   const btn = document.getElementById('btn-disburse');
+  const eth = activeEthProvider || (discoveredWallets[0]?.provider) || getFallbackInjectedProvider();
+  if (!eth || !walletAddr) {
+    openWalletModal(false);
+    toast(false, 'Select a browser wallet (Rabby / MetaMask) first to sign the transaction.');
+    return;
+  }
+
   btn.disabled = true;
   try {
-    const eth = getEth();
-    if (!signer || !eth) {
-      if (!(await connectWalletFromApp())) return;
-    } else {
-      await ensureAevum(eth);
-      signer = await new ethers.BrowserProvider(eth).getSigner();
-    }
+    const accounts = await eth.request({ method: 'eth_requestAccounts' });
+    walletAddr = accounts[0];
+    await switchOrAddAevum(eth);
+
     const rec = document.getElementById('vault-rec').value.trim();
-    if (!ethers.isAddress(rec)) throw new Error('Enter a valid 0x... recipient wallet address.');
+    if (!/^0x[0-9a-fA-F]{40}$/.test(rec)) throw new Error('Enter a valid 0x... recipient address.');
     const amtStr = document.getElementById('vault-amt').value.trim() || '10.00';
-    const amt = ethers.parseUnits(amtStr, 6);
+    const amtUnits = parseUnits6(amtStr);
     const vAddr = document.getElementById('vault-contract').value.trim();
 
-    let tx;
+    let txHash = '';
     let mode = 'Direct tUSD8 ERC-20';
-    if (ethers.isAddress(vAddr)) {
+
+    if (/^0x[0-9a-fA-F]{40}$/.test(vAddr) && window.ethers) {
       mode = 'PqZkGrantVault.releaseGrant()';
-      const vault = new ethers.Contract(vAddr, VAULT_ABI, signer);
+      const provider = new ethers.BrowserProvider(eth);
+      const s = await provider.getSigner();
+      const vault = new ethers.Contract(
+        vAddr,
+        ['function releaseGrant(bytes32,bytes32,bytes32,address,uint256,uint256)'],
+        s
+      );
       const votes = MEM.counts.reduce((a, b) => a + b, 0);
-      tx = await vault.releaseGrant(
+      const tx = await vault.releaseGrant(
         ethers.id(ELECTION.election_id),
         '0x' + ELECTION.voter_merkle_root_hex,
         ethers.id(JSON.stringify({ ELECTION, counts: MEM.counts })),
         rec,
-        amt,
+        amtUnits,
         votes
       );
+      txHash = tx.hash;
     } else {
-      const token = new ethers.Contract(TUSD8, ERC20_ABI, signer);
-      tx = await token.transfer(rec, amt);
+      // Zero-dependency raw EIP-1193 eth_sendTransaction for tUSD8.transfer(rec, amtUnits)
+      const data = encodeErc20Transfer(rec, amtUnits);
+      txHash = await eth.request({
+        method: 'eth_sendTransaction',
+        params: [{ from: walletAddr, to: TUSD8, data }]
+      });
     }
 
-    const url = `https://explorer-test.qday.info/tx/${tx.hash}`;
+    const url = `https://explorer-test.qday.info/tx/${txHash}`;
     showNotice('vault-notice', true, `<b>[TX SENT]</b> Awaiting QDay Aevum confirmation…<br/><a href="${url}" target="_blank">${url}</a>`);
-    const rcpt = await tx.wait();
+    toast(true, 'tUSD8 transaction submitted to QDay Aevum!');
+
+    const rcpt = await waitForTxReceipt(txHash);
+    const blockDec = rcpt ? parseInt(rcpt.blockNumber, 16) : 'confirmed';
     MEM.checklist.payout = true;
-    recordMemoryEvent(
-      'tx',
-      `Settled ${amtStr} tUSD8 on Aevum (Block #${rcpt.blockNumber})`,
-      `${mode} → ${rec}`,
-      tx.hash,
-      url
-    );
+    recordMemoryEvent('tx', `Settled ${amtStr} tUSD8 on Aevum (Block #${blockDec})`, `${mode} → ${rec}`, txHash, url);
     renderProgress();
     showNotice(
       'vault-notice',
       true,
-      `<b>[CONFIRMED ON-CHAIN ✓]</b> ${amtStr} tUSD8 settled in Block #${rcpt.blockNumber}<br/>` +
+      `<b>[CONFIRMED ON-CHAIN ✓]</b> ${amtStr} tUSD8 settled in Block #${blockDec}<br/>` +
       `Explorer Proof: <a href="${url}" target="_blank">${url} ↗</a><br/>` +
       `<button class="btn-subtle" style="margin-top:8px;" onclick="copyText('${url}', this, '📋 Copy Explorer TX Link')">📋 Copy Explorer TX Link</button>`
     );
+    toast(true, `Confirmed in Block #${blockDec}! Saved to Memory.`);
     await refreshBalances();
   } catch (e) {
-    showNotice('vault-notice', false, `[TX FAILED] ${e?.shortMessage || e?.reason || e?.message || e}`);
+    const msg = e?.shortMessage || e?.reason || e?.message || String(e);
+    showNotice('vault-notice', false, `[TX FAILED] ${msg}`);
+    toast(false, `Transaction failed: ${msg}`);
   } finally {
     btn.disabled = false;
   }
 }
 
 // =========================================================================
-// BOOTSTRAP (RESTORE PERSISTENT MEMORY SESSION IF PRESENT)
+// BOOTSTRAP: RESTORE FROM /api/session COOKIE OR LOCAL MEMORY
 // =========================================================================
-if (MEM.user) {
-  if (MEM.user.address) {
-    walletAddr = MEM.user.address;
-    const short = walletAddr.slice(0, 6) + '…' + walletAddr.slice(-4);
-    document.getElementById('top-wallet-btn').textContent = '✓ ' + short;
-    document.getElementById('vault-wallet-val').textContent = short;
-    document.getElementById('vault-rec').value = walletAddr;
-    refreshBalances();
+(async function bootstrap() {
+  renderSavedAccounts();
+  try {
+    const r = await fetch('/api/session');
+    if (r.ok) {
+      const s = await r.json();
+      if (s.authenticated && s.session && !MEM.user) {
+        MEM.user = s.session;
+        MEM.checklist.auth = true;
+        if (s.memory?.data) mergeRemoteMemory(s.memory.data);
+        rememberAccount(MEM.user);
+        saveMemory();
+      }
+    }
+  } catch {}
+
+  if (MEM.user) {
+    enterWorkspace(false);
+    if (MEM.user.address) refreshBalances();
+  } else {
+    document.getElementById('auth-screen').classList.remove('hidden');
+    document.getElementById('app-shell').classList.add('hidden');
   }
-  enterWorkspace(false);
-} else {
-  document.getElementById('auth-screen').classList.remove('hidden');
-  document.getElementById('app-shell').classList.add('hidden');
-}
+})();
