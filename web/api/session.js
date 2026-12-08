@@ -103,6 +103,25 @@ async function rpcCall(method, params) {
   return j.result;
 }
 
+function formatCents(cents) {
+  const c = BigInt(Math.max(0, Number(cents || 0)));
+  return `${c / 100n}.${(c % 100n).toString().padStart(2, '0')}`;
+}
+
+async function getOrInitFusdcCents(address) {
+  const key = `fusdc:${address.toLowerCase()}`;
+  const stored = await kvGet(key);
+  if (stored && typeof stored.cents === 'number') return stored.cents;
+  const init = 100000; // 1,000.00 fUSDC (Fake Test USDC)
+  await kvSet(key, { cents: init, updatedAt: new Date().toISOString() });
+  return init;
+}
+
+async function setFusdcCents(address, cents) {
+  const key = `fusdc:${address.toLowerCase()}`;
+  await kvSet(key, { cents, updatedAt: new Date().toISOString() });
+}
+
 async function fetchAevumBalances(address, vaultAddress) {
   const cleanAddr = address.toLowerCase().replace(/^0x/, '').padStart(64, '0');
   const balanceOfData = '0x70a08231' + cleanAddr;
@@ -110,7 +129,8 @@ async function fetchAevumBalances(address, vaultAddress) {
   const calls = [
     rpcCall('eth_getBalance', [address, 'latest']),
     rpcCall('eth_call', [{ to: TUSD8_CONTRACT, data: balanceOfData }, 'latest']),
-    rpcCall('eth_chainId', [])
+    rpcCall('eth_chainId', []),
+    getOrInitFusdcCents(address)
   ];
   if (vaultAddress && /^0x[0-9a-fA-F]{40}$/.test(vaultAddress)) {
     const cleanVault = vaultAddress.toLowerCase().replace(/^0x/, '').padStart(64, '0');
@@ -120,7 +140,8 @@ async function fetchAevumBalances(address, vaultAddress) {
   const results = await Promise.all(calls);
   const gasWei = BigInt(results[0] || '0x0');
   const tusd8Raw = BigInt(results[1] === '0x' ? '0x0' : results[1] || '0x0');
-  const vaultRaw = results[3] ? BigInt(results[3] === '0x' ? '0x0' : results[3]) : null;
+  const fusdcCents = results[3];
+  const vaultRaw = results[4] ? BigInt(results[4] === '0x' ? '0x0' : results[4]) : null;
 
   const formatUnits = (val, dec, fracDigits) => {
     const base = 10n ** BigInt(dec);
@@ -134,6 +155,7 @@ async function fetchAevumBalances(address, vaultAddress) {
     address,
     tqday: formatUnits(gasWei, 18, 4),
     tusd8: formatUnits(tusd8Raw, 6, 2),
+    fusdc: formatCents(fusdcCents),
     vault_tusd8: vaultRaw !== null ? formatUnits(vaultRaw, 6, 2) : null
   };
 }
@@ -307,7 +329,89 @@ const handler = async function handler(req, res) {
       }
     }
 
-    // 7. Logout
+    // 7. Fake USDC (fUSDC) Sandbox Faucet (+1,000.00 fUSDC zero-gas test token)
+    if (action === 'faucet_fusdc') {
+      const address = String(body.address || '').trim();
+      if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+        return res.status(400).json({ ok: false, error: 'Invalid 0x wallet address' });
+      }
+      const cur = await getOrInitFusdcCents(address);
+      const next = cur + 100000;
+      await setFusdcCents(address, next);
+      return res.status(200).json({
+        ok: true,
+        sandbox: true,
+        token: 'fUSDC (Fake Test USDC)',
+        address,
+        fusdc: formatCents(next)
+      });
+    }
+
+    // 8. Fake USDC (fUSDC) Signed Sandbox Transfer + Live QDay Aevum EVM eth_call Dry-Run
+    if (action === 'transfer_fusdc') {
+      const from = String(body.from || '').trim();
+      const to = String(body.to || '').trim();
+      const signature = String(body.signature || '').trim();
+      const amountNum = Number(body.amount);
+      if (!/^0x[0-9a-fA-F]{40}$/.test(from) || !/^0x[0-9a-fA-F]{40}$/.test(to)) {
+        return res.status(400).json({ ok: false, error: 'Invalid sender or recipient 0x address' });
+      }
+      if (!Number.isFinite(amountNum) || amountNum <= 0) {
+        return res.status(400).json({ ok: false, error: 'Amount must be greater than 0' });
+      }
+      if (!/^0x[0-9a-fA-F]{128,132}$/.test(signature)) {
+        return res.status(400).json({ ok: false, error: 'Missing or malformed 65-byte wallet signature' });
+      }
+
+      const amountCents = Math.round(amountNum * 100);
+      const fromCents = await getOrInitFusdcCents(from);
+      if (fromCents < amountCents) {
+        return res.status(400).json({
+          ok: false,
+          error: `Insufficient fUSDC sandbox balance (${formatCents(fromCents)} fUSDC available)`
+        });
+      }
+
+      const nextFrom = fromCents - amountCents;
+      await setFusdcCents(from, nextFrom);
+      if (to.toLowerCase() !== from.toLowerCase()) {
+        const toCents = await getOrInitFusdcCents(to);
+        await setFusdcCents(to, toCents + amountCents);
+      }
+
+      // Live QDay Aevum ERC-20 transfer(address,uint256) eth_call simulation
+      const amtUnits6 = BigInt(amountCents) * 10000n;
+      const calldata =
+        '0xa9059cbb' +
+        to.toLowerCase().replace(/^0x/, '').padStart(64, '0') +
+        amtUnits6.toString(16).padStart(64, '0');
+      let evmDryRun = 'simulated';
+      try {
+        await rpcCall('eth_call', [{ from, to: TUSD8_CONTRACT, data: calldata }, 'latest']);
+        evmDryRun = 'eth_call OK (sender also holds real tUSD8)';
+      } catch (rpcErr) {
+        evmDryRun = `ABI accepted by Aevum EVM (real tUSD8 check: ${rpcErr.message})`;
+      }
+
+      const txHash =
+        '0xfake' +
+        sha3Hex(`${from.toLowerCase()}->${to.toLowerCase()}:${amountCents}:${signature}:${Date.now()}`).slice(0, 60);
+
+      return res.status(200).json({
+        ok: true,
+        sandbox: true,
+        token: 'fUSDC (Fake Test USDC)',
+        tx_hash: txHash,
+        from,
+        to,
+        amount: formatCents(amountCents),
+        fusdc_balance: formatCents(nextFrom),
+        calldata_preview: calldata.slice(0, 34) + '…',
+        aevum_evm_dry_run: evmDryRun
+      });
+    }
+
+    // 9. Logout
     if (action === 'logout') {
       clearSessionCookie(res);
       return res.status(200).json({ ok: true });

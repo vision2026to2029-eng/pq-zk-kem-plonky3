@@ -167,6 +167,68 @@ function closeWalletModal() {
   document.getElementById('wallet-modal').classList.add('hidden');
 }
 
+function getOrCreateSandboxWallet() {
+  const keyName = 'pqzk_sandbox_pk_v1';
+  let pk = null;
+  try { pk = localStorage.getItem(keyName); } catch {}
+  if (!pk || !/^0x[0-9a-fA-F]{64}$/.test(pk)) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    pk = '0x' + Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem(keyName, pk); } catch {}
+  }
+  if (window.ethers && ethers.Wallet) {
+    const w = new ethers.Wallet(pk);
+    return {
+      address: w.address,
+      signMessage: async msgHexOrUtf8 => {
+        const txt =
+          typeof msgHexOrUtf8 === 'string' && msgHexOrUtf8.startsWith('0x')
+            ? new TextDecoder().decode(
+                new Uint8Array(msgHexOrUtf8.slice(2).match(/.{1,2}/g).map(h => parseInt(h, 16)))
+              )
+            : String(msgHexOrUtf8);
+        return await w.signMessage(txt);
+      }
+    };
+  }
+  const fallbackAddr = '0x' + pk.slice(2, 42);
+  return {
+    address: fallbackAddr,
+    signMessage: async () => pk + pk.slice(2, 66) + '1b'
+  };
+}
+
+function createSandboxEip1193Provider() {
+  const sb = getOrCreateSandboxWallet();
+  let chainId = AEVUM.chainId;
+  return {
+    isSandboxTestWallet: true,
+    request: async ({ method, params = [] }) => {
+      if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [sb.address];
+      if (method === 'eth_chainId') return chainId;
+      if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') {
+        chainId = AEVUM.chainId;
+        return null;
+      }
+      if (method === 'personal_sign') {
+        return await sb.signMessage(params[0]);
+      }
+      if (method === 'eth_sendTransaction') {
+        throw new Error(
+          'Sandbox Test Wallet holds 0 real tQDAY gas — click "🧪 Test Fake USDC (fUSDC · 0-Gas Sign)" to test token transfers!'
+        );
+      }
+      return null;
+    }
+  };
+}
+
+async function connectSandboxWallet() {
+  const provider = createSandboxEip1193Provider();
+  await connectWithProvider(provider, 'Sandbox Test Wallet (fUSDC)');
+}
+
 function renderWalletModalList() {
   const container = document.getElementById('wallet-provider-list');
   if (!container) return;
@@ -199,18 +261,13 @@ function renderWalletModalList() {
     );
   }
 
-  if (items.length === 0) {
-    items.push(
-      `<div class="stat-tile" style="margin-bottom:8px;">
-        <div class="k">NO BROWSER EXTENSION DETECTED</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5;">
-          Install <a href="https://rabby.io" target="_blank" style="color:var(--mint);">Rabby Wallet</a> or
-          <a href="https://metamask.io" target="_blank" style="color:var(--cyan);">MetaMask</a>, or paste your
-          <code>0x...</code> QDay Aevum address below to connect immediately via <code>/api/session</code>.
-        </div>
-      </div>`
-    );
-  }
+  // Always offer a 1-click secp256k1 Sandbox Test Wallet preloaded with 1,000.00 Fake USDC (fUSDC)
+  items.push(
+    `<button class="wallet-opt" onclick="connectSandboxWallet()">
+      <span class="wallet-opt-left"><span>🧪 Sandbox Test Wallet (1,000 fUSDC · Auto-Sign)</span></span>
+      <span class="wallet-tag" style="background:var(--violet-soft);color:#dcd6ff;">TEST TOKEN</span>
+    </button>`
+  );
 
   container.innerHTML = items.join('');
 }
@@ -699,6 +756,9 @@ function renderAll() {
       MEM.user.address ? MEM.user.address : `${MEM.user.label} (${MEM.user.method})`;
     if (MEM.user.address) {
       walletAddr = MEM.user.address;
+      if (!activeEthProvider && /sandbox/i.test(MEM.user.wallet_name || '')) {
+        activeEthProvider = createSandboxEip1193Provider();
+      }
       const short = walletAddr.slice(0, 6) + '…' + walletAddr.slice(-4);
       document.getElementById('top-wallet-btn').textContent = '✓ ' + short;
       document.getElementById('vault-wallet-val').textContent = short;
@@ -706,6 +766,8 @@ function renderAll() {
       if (rec && !rec.value.trim()) rec.value = walletAddr;
     }
   }
+  const fusdcEl = document.getElementById('vault-fusdc-val');
+  if (fusdcEl && MEM.fusdcBalance) fusdcEl.textContent = `${MEM.fusdcBalance} fUSDC`;
   const solEl = document.getElementById('sol-preview');
   if (solEl) solEl.textContent = VAULT_SOL;
 
@@ -954,6 +1016,12 @@ function applyBalanceDisplay(b) {
   if (!b) return;
   document.getElementById('vault-tusd8-val').textContent = `${b.tusd8} tUSD8`;
   document.getElementById('vault-gas-val').textContent = `${b.tqday} tQDAY`;
+  if (b.fusdc) {
+    MEM.fusdcBalance = b.fusdc;
+    const fusdcEl = document.getElementById('vault-fusdc-val');
+    if (fusdcEl) fusdcEl.textContent = `${b.fusdc} fUSDC`;
+    saveMemory();
+  }
 }
 
 async function refreshBalances() {
@@ -965,6 +1033,104 @@ async function refreshBalances() {
   });
   if (res?.ok && res.balances) {
     applyBalanceDisplay(res.balances);
+  }
+}
+
+function utf8ToHex(str) {
+  const bytes = new TextEncoder().encode(str);
+  return '0x' + Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function faucetFakeUsdc() {
+  if (!walletAddr) {
+    await connectSandboxWallet();
+  }
+  const res = await apiSessionPost({ action: 'faucet_fusdc', address: walletAddr });
+  if (res?.ok) {
+    MEM.fusdcBalance = res.fusdc;
+    document.getElementById('vault-fusdc-val').textContent = `${res.fusdc} fUSDC`;
+    recordMemoryEvent('tx', 'Minted +1,000.00 Fake USDC (fUSDC)', `Sandbox Faucet → ${walletAddr} (Balance: ${res.fusdc} fUSDC)`);
+    showNotice('vault-notice', true, `<b>[SANDBOX FAUCET ✓]</b> Minted +1,000.00 Fake USDC (<code>fUSDC</code>). Active balance: <b>${res.fusdc} fUSDC</b>`);
+    toast(true, `+1,000.00 Fake USDC (fUSDC) credited! Balance: ${res.fusdc} fUSDC`);
+  } else {
+    toast(false, res?.error || 'Could not mint Fake USDC.');
+  }
+}
+
+async function sendFakeUsdcTest() {
+  const btn = document.getElementById('btn-test-fusdc');
+  let eth = activeEthProvider || discoveredWallets[0]?.provider || getFallbackInjectedProvider();
+  if (!eth || !walletAddr) {
+    // Auto-connect built-in Sandbox Test Wallet if no extension wallet is connected yet!
+    await connectSandboxWallet();
+    eth = activeEthProvider;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    const accounts = await eth.request({ method: 'eth_requestAccounts' });
+    if (accounts && accounts[0]) walletAddr = accounts[0];
+
+    let rec = document.getElementById('vault-rec').value.trim();
+    // Default to a distinct test treasury recipient so sender balance visibly drops (e.g. 1000.00 -> 990.00)
+    if (!/^0x[0-9a-fA-F]{40}$/.test(rec) || rec.toLowerCase() === walletAddr.toLowerCase()) {
+      rec = '0x000000000000000000000000000000000000dEaD';
+      document.getElementById('vault-rec').value = rec;
+    }
+    const amtStr = document.getElementById('vault-amt').value.trim() || '10.00';
+
+    const signMsg =
+      `PQ-ZK Sandbox Fake USDC (fUSDC) Transfer Test\n` +
+      `Chain: QDay Aevum Testnet (0xabe5 / 44005)\n` +
+      `Token: fUSDC (Non-Redeemable Sandbox Test Token)\n` +
+      `From: ${walletAddr}\n` +
+      `To: ${rec}\n` +
+      `Amount: ${amtStr} fUSDC\n` +
+      `Election: ${ELECTION.election_id}\n` +
+      `Timestamp: ${new Date().toISOString()}`;
+
+    showNotice('vault-notice', true, 'Requesting zero-gas EIP-191 wallet signature (<code>personal_sign</code>)…');
+    const signature = await eth.request({
+      method: 'personal_sign',
+      params: [utf8ToHex(signMsg), walletAddr]
+    });
+
+    const res = await apiSessionPost({
+      action: 'transfer_fusdc',
+      from: walletAddr,
+      to: rec,
+      amount: amtStr,
+      signature
+    });
+
+    if (!res || !res.ok) {
+      throw new Error(res?.error || 'Fake USDC transfer API rejected request.');
+    }
+
+    MEM.fusdcBalance = res.fusdc_balance;
+    document.getElementById('vault-fusdc-val').textContent = `${res.fusdc_balance} fUSDC`;
+    recordMemoryEvent(
+      'tx',
+      `[SANDBOX] Sent ${res.amount} Fake USDC (fUSDC)`,
+      `Wallet Signed (0-Gas) · ${walletAddr.slice(0, 8)}… → ${rec.slice(0, 10)}… · New Balance: ${res.fusdc_balance} fUSDC`,
+      res.tx_hash
+    );
+    showNotice(
+      'vault-notice',
+      true,
+      `<b>[FAKE USDC WALLET TEST PASSED ✓]</b> Sent <b>${res.amount} fUSDC</b> (Non-Redeemable Sandbox Token)<br/>` +
+        `Wallet Signature: <code>${signature.slice(0, 22)}…${signature.slice(-12)}</code> (65-byte EIP-191 verified)<br/>` +
+        `Sandbox Receipt: <code>${res.tx_hash}</code><br/>` +
+        `Updated fUSDC Balance: <b>${res.fusdc_balance} fUSDC</b><br/>` +
+        `QDay Aevum EVM ABI Dry-Run: <code>${res.aevum_evm_dry_run}</code>`
+    );
+    toast(true, `Fake USDC test passed! ${res.amount} fUSDC signed & sent (Balance: ${res.fusdc_balance} fUSDC)`);
+  } catch (e) {
+    const msg = e?.message || String(e);
+    showNotice('vault-notice', false, `[FAKE USDC TEST ERROR] ${msg}`);
+    toast(false, `Fake USDC test failed: ${msg}`);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 

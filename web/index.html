@@ -356,18 +356,22 @@
               <button class="btn-subtle" onclick="copyVaultSol(this)">📄 Copy PqZkGrantVault.sol</button>
             </div>
 
-            <div class="grid-3" style="margin-bottom:14px;">
+            <div class="grid-2" style="margin-bottom:14px;">
               <div class="stat-tile">
                 <div class="k">CONNECTED WALLET</div>
                 <div class="v cyan" id="vault-wallet-val">Not connected</div>
               </div>
               <div class="stat-tile">
-                <div class="k">tUSD8 BALANCE</div>
+                <div class="k">tUSD8 BALANCE (ON-CHAIN AEVUM)</div>
                 <div class="v mint" id="vault-tusd8-val">— tUSD8</div>
               </div>
               <div class="stat-tile">
-                <div class="k">tQDAY GAS</div>
+                <div class="k">tQDAY GAS (CHAIN 44005)</div>
                 <div class="v" id="vault-gas-val">— tQDAY</div>
+              </div>
+              <div class="stat-tile">
+                <div class="k">FAKE USDC (fUSDC TEST SANDBOX)</div>
+                <div class="v" style="color:#c4b5fd;" id="vault-fusdc-val">1000.00 fUSDC</div>
               </div>
             </div>
 
@@ -380,14 +384,16 @@
                 <input class="finput" id="vault-rec" type="text" placeholder="0x... (auto-fills your wallet on connect)" />
               </div>
               <div>
-                <label class="flbl" for="vault-amt">GRANT AMOUNT (tUSD8)</label>
+                <label class="flbl" for="vault-amt">GRANT AMOUNT (tUSD8 / fUSDC)</label>
                 <input class="finput" id="vault-amt" type="text" value="10.00" />
               </div>
             </div>
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-              <button class="btn-violet" onclick="openWalletModal(false)">🔌 Connect Rabby &amp; Switch Aevum</button>
-              <button class="btn-mint" id="btn-disburse" onclick="disburseTusd8()">⚡ Send tUSD8 Payout</button>
+              <button class="btn-violet" onclick="openWalletModal(false)">🔌 Connect Wallet</button>
+              <button class="btn-mint" id="btn-disburse" onclick="disburseTusd8()">⚡ Send Real tUSD8 Payout</button>
+              <button class="btn-subtle" id="btn-test-fusdc" style="border-color:rgba(124,101,240,0.45);color:#dcd6ff;" onclick="sendFakeUsdcTest()">🧪 Test Fake USDC (fUSDC · 0-Gas Sign)</button>
+              <button class="btn-subtle" onclick="faucetFakeUsdc()">+1,000 fUSDC Faucet</button>
               <a class="btn-subtle" href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank">tUSD8 Explorer ↗</a>
             </div>
 
