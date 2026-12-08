@@ -1029,6 +1029,7 @@ async function refreshBalances() {
   const res = await apiSessionPost({
     action: 'aevum_balance',
     address: walletAddr,
+    known_fusdc: MEM.fusdcBalance,
     vault_address: document.getElementById('vault-contract')?.value?.trim() || ''
   });
   if (res?.ok && res.balances) {
@@ -1045,7 +1046,7 @@ async function faucetFakeUsdc() {
   if (!walletAddr) {
     await connectSandboxWallet();
   }
-  const res = await apiSessionPost({ action: 'faucet_fusdc', address: walletAddr });
+  const res = await apiSessionPost({ action: 'faucet_fusdc', address: walletAddr, known_fusdc: MEM.fusdcBalance });
   if (res?.ok) {
     MEM.fusdcBalance = res.fusdc;
     document.getElementById('vault-fusdc-val').textContent = `${res.fusdc} fUSDC`;
@@ -1100,6 +1101,7 @@ async function sendFakeUsdcTest() {
       from: walletAddr,
       to: rec,
       amount: amtStr,
+      known_fusdc: MEM.fusdcBalance,
       signature
     });
 
@@ -1258,6 +1260,14 @@ async function disburseTusd8() {
 // =========================================================================
 (async function bootstrap() {
   renderSavedAccounts();
+  if (MEM.user) {
+    enterWorkspace(false);
+    if (MEM.user.address) refreshBalances();
+  } else {
+    document.getElementById('auth-screen').classList.remove('hidden');
+    document.getElementById('app-shell').classList.add('hidden');
+  }
+
   try {
     const r = await fetch('/api/session');
     if (r.ok) {
@@ -1268,15 +1278,9 @@ async function disburseTusd8() {
         if (s.memory?.data) mergeRemoteMemory(s.memory.data);
         rememberAccount(MEM.user);
         saveMemory();
+        enterWorkspace(false);
+        if (MEM.user.address) refreshBalances();
       }
     }
   } catch {}
-
-  if (MEM.user) {
-    enterWorkspace(false);
-    if (MEM.user.address) refreshBalances();
-  } else {
-    document.getElementById('auth-screen').classList.remove('hidden');
-    document.getElementById('app-shell').classList.add('hidden');
-  }
 })();

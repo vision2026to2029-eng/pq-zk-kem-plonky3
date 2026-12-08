@@ -108,11 +108,12 @@ function formatCents(cents) {
   return `${c / 100n}.${(c % 100n).toString().padStart(2, '0')}`;
 }
 
-async function getOrInitFusdcCents(address) {
+async function getOrInitFusdcCents(address, hintFusdcStr) {
   const key = `fusdc:${address.toLowerCase()}`;
   const stored = await kvGet(key);
   if (stored && typeof stored.cents === 'number') return stored.cents;
-  const init = 100000; // 1,000.00 fUSDC (Fake Test USDC)
+  const hintNum = hintFusdcStr != null ? Number(hintFusdcStr) : NaN;
+  const init = Number.isFinite(hintNum) && hintNum >= 0 ? Math.round(hintNum * 100) : 100000;
   await kvSet(key, { cents: init, updatedAt: new Date().toISOString() });
   return init;
 }
@@ -122,7 +123,7 @@ async function setFusdcCents(address, cents) {
   await kvSet(key, { cents, updatedAt: new Date().toISOString() });
 }
 
-async function fetchAevumBalances(address, vaultAddress) {
+async function fetchAevumBalances(address, vaultAddress, hintFusdcStr) {
   const cleanAddr = address.toLowerCase().replace(/^0x/, '').padStart(64, '0');
   const balanceOfData = '0x70a08231' + cleanAddr;
 
@@ -130,7 +131,7 @@ async function fetchAevumBalances(address, vaultAddress) {
     rpcCall('eth_getBalance', [address, 'latest']),
     rpcCall('eth_call', [{ to: TUSD8_CONTRACT, data: balanceOfData }, 'latest']),
     rpcCall('eth_chainId', []),
-    getOrInitFusdcCents(address)
+    getOrInitFusdcCents(address, hintFusdcStr)
   ];
   if (vaultAddress && /^0x[0-9a-fA-F]{40}$/.test(vaultAddress)) {
     const cleanVault = vaultAddress.toLowerCase().replace(/^0x/, '').padStart(64, '0');
@@ -322,7 +323,7 @@ const handler = async function handler(req, res) {
         return res.status(400).json({ ok: false, error: 'Invalid address' });
       }
       try {
-        const balances = await fetchAevumBalances(address, body.vault_address);
+        const balances = await fetchAevumBalances(address, body.vault_address, body.known_fusdc);
         return res.status(200).json({ ok: true, balances });
       } catch (e) {
         return res.status(502).json({ ok: false, error: `Aevum RPC error: ${e.message}` });
@@ -335,7 +336,7 @@ const handler = async function handler(req, res) {
       if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
         return res.status(400).json({ ok: false, error: 'Invalid 0x wallet address' });
       }
-      const cur = await getOrInitFusdcCents(address);
+      const cur = await getOrInitFusdcCents(address, body.known_fusdc);
       const next = cur + 100000;
       await setFusdcCents(address, next);
       return res.status(200).json({
@@ -364,7 +365,7 @@ const handler = async function handler(req, res) {
       }
 
       const amountCents = Math.round(amountNum * 100);
-      const fromCents = await getOrInitFusdcCents(from);
+      const fromCents = await getOrInitFusdcCents(from, body.known_fusdc);
       if (fromCents < amountCents) {
         return res.status(400).json({
           ok: false,
