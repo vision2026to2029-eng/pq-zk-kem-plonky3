@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -133,9 +134,10 @@
           <span class="brand-pill">Aevum 44005</span>
         </a>
 
-        <!-- 6-Page Navigation -->
+        <!-- 7-Page Navigation -->
         <nav class="nav-tabs" aria-label="Workspace Pages">
           <button class="nav-tab active" data-page="overview" onclick="navigate('overview')">Overview</button>
+          <button class="nav-tab" data-page="exchange" onclick="navigate('exchange')">Exchange <span class="nav-count" style="background:rgba(0,212,255,0.16);color:var(--cyan);">LIVE</span></button>
           <button class="nav-tab" data-page="vote" onclick="navigate('vote')">ZK Voting</button>
           <button class="nav-tab" data-page="vault" onclick="navigate('vault')">tUSD8 Vault</button>
           <button class="nav-tab" data-page="audit" onclick="navigate('audit')">Exploit Lab</button>
@@ -155,9 +157,19 @@
       </div>
     </header>
 
-    <div class="app-grid">
-      <!-- LEFT RAIL: Cryptographic Stack & Live Quorum -->
+    <div class="app-grid" id="main-app-grid">
+      <!-- LEFT RAIL: Live Markets & Cryptographic Stack -->
       <aside class="left-rail">
+        <div class="card">
+          <div class="sec-head">
+            <span class="sec-title">Live Markets</span>
+            <button class="sec-link" onclick="navigate('exchange')">Trade ›</button>
+          </div>
+          <div id="rail-live-markets">
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted);padding:8px 0;">Loading live prices…</div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="sec-head">
             <span class="sec-title">Protocol Primitives</span>
@@ -299,6 +311,170 @@
           </div>
 
           <div id="overview-feed"></div>
+        </section>
+
+        <!-- PAGE 1B: LIVE PRO EXCHANGE TERMINAL (CANDLESTICKS + DEX SCANNER + SPOT TRADING) -->
+        <section class="page-view" id="page-exchange">
+          <!-- 10-Asset Live Market Strip (Crypto + RWA Gold PAXG) -->
+          <div class="ex-market-strip" id="ex-market-strip"></div>
+
+          <!-- Pro Token Header Bar (DexScreener / Terminal Style) -->
+          <div class="ex-top-header">
+            <div class="ex-tok-left">
+              <div class="ex-tok-badge" id="ex-tok-badge">BTC</div>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="font-size:18px;font-weight:700;letter-spacing:-0.02em;" id="ex-tok-name">Bitcoin / cbBTC</span>
+                  <span style="font-family:var(--mono);font-size:13px;color:var(--muted);" id="ex-tok-sym">$BTC</span>
+                  <button class="ex-watch-btn" id="ex-watch-btn" onclick="toggleWatchCurrent()">☆ Watch</button>
+                </div>
+                <div class="ex-badges-row">
+                  <span class="ex-pill" id="ex-tok-exchange">Binance · Orca</span>
+                  <span class="ex-pill" id="ex-tok-cat">Layer 1</span>
+                  <span class="ex-pill verified">Verified Feed</span>
+                  <button class="ex-pill" id="ex-tok-contract" onclick="copyCurrentContract(this)">cbbt…iMij</button>
+                  <a class="ex-pill" id="ex-tok-explorer" href="https://solscan.io" target="_blank">Explorer ↗</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="ex-stats-right">
+              <div class="ex-stat-box">
+                <div class="lbl">Market Cap</div>
+                <div class="val"><span id="ex-stat-mcap">—</span><span class="ex-chg up" id="ex-stat-chg">+0.00%</span></div>
+              </div>
+              <div class="ex-stat-box">
+                <div class="lbl">Live Price</div>
+                <div class="val" id="ex-stat-price">$—</div>
+              </div>
+              <div class="ex-stat-box">
+                <div class="lbl">24h Volume</div>
+                <div class="val" id="ex-stat-vol">$—</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3-Column Pro Trading Grid: Chart | Orderbook & Trades | Spot Trade + Positions -->
+          <div class="ex-workspace">
+            <!-- Chart Column -->
+            <div>
+              <div class="ex-chart-card">
+                <div class="ex-toolbar">
+                  <div class="ex-tf-group">
+                    <button class="ex-tf-btn active" data-tf="1m" onclick="setExchangeTimeframe('1m')">1m</button>
+                    <button class="ex-tf-btn" data-tf="5m" onclick="setExchangeTimeframe('5m')">5m</button>
+                    <button class="ex-tf-btn" data-tf="15m" onclick="setExchangeTimeframe('15m')">15m</button>
+                    <button class="ex-tf-btn" data-tf="1h" onclick="setExchangeTimeframe('1h')">1h</button>
+                    <button class="ex-tf-btn" data-tf="4h" onclick="setExchangeTimeframe('4h')">4h</button>
+                    <button class="ex-tf-btn" data-tf="1d" onclick="setExchangeTimeframe('1d')">1D</button>
+                  </div>
+
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <button class="ex-tf-btn active" id="ex-ind-btn" style="border:1px solid var(--border);background:var(--surface);" onclick="toggleExchangeIndicators()">fx EMA 9/21</button>
+                    <div class="ex-tf-group">
+                      <button class="ex-tf-btn" id="ex-mode-mcap" onclick="setExchangeMode('mcap')">MCap</button>
+                      <button class="ex-tf-btn active" id="ex-mode-price" onclick="setExchangeMode('price')">Price</button>
+                    </div>
+                    <span class="ex-pill verified" id="ex-ws-status">● CONNECTING</span>
+                  </div>
+                </div>
+
+                <div class="ex-ohlc-bar">
+                  <div id="ex-ohlc-legend">Loading real-time candlesticks…</div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="color:var(--dim);">NEXT BAR</span>
+                    <span class="ex-countdown-pill" id="ex-candle-countdown">00:00</span>
+                  </div>
+                </div>
+
+                <div id="ex-chart-canvas" style="width:100%;height:410px;"></div>
+              </div>
+
+              <!-- Live DexScreener Multi-Chain Token Scanner -->
+              <div class="card" style="margin-top:12px;">
+                <div class="sec-head" style="margin-bottom:10px;">
+                  <div>
+                    <span class="sec-title">Live DEX Pool Scanner (DexScreener — Solana, Base, ETH, Arbitrum)</span>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">Search any on-chain DEX token (e.g. <code>cbBTC</code>, <code>PEPE</code>, <code>WIF</code>, <code>JUP</code>, <code>BONK</code>) — zero API key required.</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;margin-bottom:10px;">
+                  <input class="finput" id="ex-dex-search" type="text" placeholder="Search DEX token (e.g. cbBTC, PEPE, WIF, JUP)…" value="cbBTC" style="margin-bottom:0;" onkeydown="if(event.key==='Enter') searchDexTokens()" />
+                  <button class="btn-mint" style="white-space:nowrap;" onclick="searchDexTokens()">🔍 Scan DEX</button>
+                </div>
+                <div id="ex-dex-results" class="hidden"></div>
+              </div>
+            </div>
+
+            <!-- Live Order Book & Recent Trades Column -->
+            <div class="ex-ob-col">
+              <div class="ob-card" style="margin-bottom:12px;">
+                <div class="sec-head" style="margin-bottom:8px;">
+                  <span class="sec-title" style="font-size:12px;">Order Book</span>
+                  <span style="font-family:var(--mono);font-size:10px;color:var(--mint);">LIVE DEPTH</span>
+                </div>
+                <div class="ob-head"><span>Price (USDT)</span><span>Size</span></div>
+                <div id="ex-ob-asks"></div>
+                <div class="ob-mid" id="ex-ob-mid">$—</div>
+                <div id="ex-ob-bids"></div>
+              </div>
+
+              <div class="ob-card">
+                <div class="sec-head" style="margin-bottom:8px;">
+                  <span class="sec-title" style="font-size:12px;">Recent Trades</span>
+                  <span style="font-family:var(--mono);font-size:10px;color:var(--cyan);">TAPE</span>
+                </div>
+                <div class="ob-head"><span>Price</span><span>Qty</span><span>Time</span></div>
+                <div id="ex-recent-trades"></div>
+              </div>
+            </div>
+
+            <!-- Working Spot Trade Execution + Open Positions PnL Column -->
+            <div>
+              <div class="card" style="margin-bottom:12px;">
+                <div class="sec-head" style="margin-bottom:10px;">
+                  <span class="sec-title">Spot Trade (<span id="ex-trade-sym-lbl">BTC</span>)</span>
+                  <span style="font-family:var(--mono);font-size:11px;color:#c4b5fd;" id="ex-trade-fusdc-bal">1000.00 fUSDC</span>
+                </div>
+
+                <div class="auth-tabs" style="margin-bottom:12px;">
+                  <button class="auth-tab active" id="ex-side-buy" onclick="setTradeSide('buy')">Buy</button>
+                  <button class="auth-tab" id="ex-side-sell" onclick="setTradeSide('sell')">Sell</button>
+                </div>
+
+                <div class="stat-tile" style="margin-bottom:10px;padding:9px 11px;">
+                  <div class="k">MARKET EXECUTION PRICE</div>
+                  <div class="v mint" id="ex-trade-price-lbl" style="font-size:15px;">$—</div>
+                </div>
+
+                <label class="flbl" for="ex-trade-usd">ORDER AMOUNT (fUSDC)</label>
+                <input class="finput" id="ex-trade-usd" type="number" step="1" value="100" oninput="updateTradeEstimate()" style="margin-bottom:8px;" />
+
+                <div class="pct-row">
+                  <button class="pct-btn" onclick="setTradePct(0.25)">25%</button>
+                  <button class="pct-btn" onclick="setTradePct(0.5)">50%</button>
+                  <button class="pct-btn" onclick="setTradePct(0.75)">75%</button>
+                  <button class="pct-btn" onclick="setTradePct(1)">100%</button>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:12px;">
+                  <span>Est. Receive:</span>
+                  <strong style="color:var(--text);" id="ex-trade-est">0.000000 BTC</strong>
+                </div>
+
+                <button class="btn-mint" id="ex-exec-trade-btn" style="width:100%;padding:11px;" onclick="executeSpotTrade()">Buy BTC (Market)</button>
+                <button class="btn-subtle" style="width:100%;margin-top:8px;font-size:11.5px;" onclick="faucetFakeUsdc()">+1,000 fUSDC Sandbox Faucet</button>
+              </div>
+
+              <div class="card">
+                <div class="sec-head" style="margin-bottom:8px;">
+                  <span class="sec-title">Open Positions (Live PnL)</span>
+                  <span style="font-family:var(--mono);font-size:10px;color:var(--mint);">MEMORY SYNC</span>
+                </div>
+                <div id="ex-positions-list"></div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- PAGE 2: ZK VOTING PROVER -->
@@ -677,5 +853,6 @@ cargo test --workspace</pre>
   </div>
 
   <script src="/app.js"></script>
+  <script src="/market.js"></script>
 </body>
 </html>

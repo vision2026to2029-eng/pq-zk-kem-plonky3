@@ -648,12 +648,17 @@ function enterWorkspace(launchTour) {
 // 6-PAGE ROUTER & GUIDED TOUR
 // =========================================================================
 function navigate(page) {
-  const pages = ['overview', 'vote', 'vault', 'audit', 'benchmarks', 'memory'];
+  const pages = ['overview', 'exchange', 'vote', 'vault', 'audit', 'benchmarks', 'memory'];
   if (!pages.includes(page)) page = 'overview';
   activePage = page;
   if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page);
   document.querySelectorAll('.page-view').forEach(el => el.classList.toggle('active', el.id === 'page-' + page));
   document.querySelectorAll('.nav-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.page === page));
+  const grid = document.getElementById('main-app-grid');
+  if (grid) grid.classList.toggle('wide-exchange', page === 'exchange');
+  if (page === 'exchange' && typeof initExchangeTerminal === 'function') {
+    initExchangeTerminal();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
