@@ -131,7 +131,7 @@
             </svg>
           </div>
           <span>PQ-ZK Treasury</span>
-          <span class="brand-pill">Aevum 44005</span>
+          <span class="brand-pill" id="top-net-pill">Aevum 44005</span>
         </a>
 
         <!-- 7-Page Navigation -->
@@ -139,14 +139,27 @@
           <button class="nav-tab active" data-page="overview" onclick="navigate('overview')">Overview</button>
           <button class="nav-tab" data-page="exchange" onclick="navigate('exchange')">Exchange <span class="nav-count" style="background:rgba(0,212,255,0.16);color:var(--cyan);">LIVE</span></button>
           <button class="nav-tab" data-page="vote" onclick="navigate('vote')">ZK Voting</button>
-          <button class="nav-tab" data-page="vault" onclick="navigate('vault')">tUSD8 Vault</button>
+          <button class="nav-tab" data-page="vault" onclick="navigate('vault')" id="nav-vault-btn">USDC Vault</button>
           <button class="nav-tab" data-page="audit" onclick="navigate('audit')">Exploit Lab</button>
           <button class="nav-tab" data-page="benchmarks" onclick="navigate('benchmarks')">Benchmarks</button>
           <button class="nav-tab" data-page="memory" onclick="navigate('memory')">Memory <span class="nav-count" id="nav-mem-count">0</span></button>
         </nav>
 
         <div class="top-actions">
-          <button class="btn-subtle" onclick="startTour(0)" title="Interactive Guided Tour">✦ Guided Tour</button>
+          <div class="net-switcher" title="Switch Network (Testnet / Mainnet)">
+            <span class="net-mode-badge testnet" id="net-mode-badge">TESTNET</span>
+            <select class="net-select" id="network-select" onchange="selectNetwork(this.value)" aria-label="Select Network">
+              <optgroup label="Testnet (Free Gas)">
+                <option value="aevum_testnet">QDay Aevum (tUSD8)</option>
+              </optgroup>
+              <optgroup label="Mainnet (Real USDC · Low Fee)">
+                <option value="base_mainnet">Base Mainnet (USDC)</option>
+                <option value="arbitrum_mainnet">Arbitrum One (USDC)</option>
+                <option value="polygon_mainnet">Polygon PoS (USDC)</option>
+              </optgroup>
+            </select>
+          </div>
+          <button class="btn-subtle" onclick="startTour(0)" title="Interactive Guided Tour">✦ Tour</button>
           <div class="user-chip" id="user-chip">
             <span class="live-dot"></span>
             <span id="user-chip-label">guest</span>
@@ -521,15 +534,23 @@
           </div>
         </section>
 
-        <!-- PAGE 3: QDAY AEVUM tUSD8 VAULT -->
+        <!-- PAGE 3: MULTI-NETWORK USDC / tUSD8 VAULT (TESTNET + MAINNET) -->
         <section class="page-view" id="page-vault">
           <div class="card" id="tour-target-vault">
             <div class="sec-head">
               <div>
-                <div class="step-card-title">QDay Aevum Testnet — tUSD8 Grant Settlement</div>
-                <div class="step-card-sub" style="margin-bottom:0;">Chain ID 44005 (0xABE5) · RPC: https://rpc-test.qday.info · Token: tUSD8 (6 decimals)</div>
+                <div class="step-card-title" id="vault-title">QDay Aevum Testnet — tUSD8 Grant Settlement</div>
+                <div class="step-card-sub" id="vault-subtitle" style="margin-bottom:0;">Chain ID 44005 (0xabe5) · RPC: https://rpc-test.qday.info · Token: tUSD8 (6 decimals)</div>
               </div>
               <button class="btn-subtle" onclick="copyVaultSol(this)">📄 Copy PqZkGrantVault.sol</button>
+            </div>
+
+            <!-- Quick Network Switcher: Testnet / Mainnet (Base, Arbitrum, Polygon) -->
+            <div class="net-pill-row" id="vault-net-pills">
+              <button class="net-chip active" data-net="aevum_testnet" onclick="selectNetwork('aevum_testnet')">🧪 Testnet · QDay Aevum (tUSD8)</button>
+              <button class="net-chip" data-net="base_mainnet" onclick="selectNetwork('base_mainnet')">🔵 Mainnet · Base (Real USDC ~$0.002)</button>
+              <button class="net-chip" data-net="arbitrum_mainnet" onclick="selectNetwork('arbitrum_mainnet')">🔷 Mainnet · Arbitrum One (Real USDC)</button>
+              <button class="net-chip" data-net="polygon_mainnet" onclick="selectNetwork('polygon_mainnet')">🟣 Mainnet · Polygon PoS (Real USDC)</button>
             </div>
 
             <div class="grid-2" style="margin-bottom:14px;">
@@ -538,11 +559,11 @@
                 <div class="v cyan" id="vault-wallet-val">Not connected</div>
               </div>
               <div class="stat-tile">
-                <div class="k">tUSD8 BALANCE (ON-CHAIN AEVUM)</div>
+                <div class="k" id="vault-token-lbl">tUSD8 BALANCE (QDAY AEVUM TESTNET)</div>
                 <div class="v mint" id="vault-tusd8-val">— tUSD8</div>
               </div>
               <div class="stat-tile">
-                <div class="k">tQDAY GAS (CHAIN 44005)</div>
+                <div class="k" id="vault-gas-lbl">tQDAY GAS (CHAIN 44005)</div>
                 <div class="v" id="vault-gas-val">— tQDAY</div>
               </div>
               <div class="stat-tile">
@@ -551,8 +572,8 @@
               </div>
             </div>
 
-            <label class="flbl" for="vault-contract">VAULT CONTRACT ADDRESS (OPTIONAL — leave blank for direct tUSD8 ERC-20 payout)</label>
-            <input class="finput" id="vault-contract" type="text" placeholder="0x... (Deployed PqZkGrantVault.sol on Aevum 44005)" />
+            <label class="flbl" for="vault-contract">VAULT CONTRACT ADDRESS (OPTIONAL — click 1-Click Deploy below, or leave blank for direct ERC-20 payout)</label>
+            <input class="finput" id="vault-contract" type="text" placeholder="0x... (Deployed PqZkGrantVault.sol on active network)" />
 
             <div class="grid-2">
               <div>
@@ -560,7 +581,7 @@
                 <input class="finput" id="vault-rec" type="text" placeholder="0x... (auto-fills your wallet on connect)" />
               </div>
               <div>
-                <label class="flbl" for="vault-amt">GRANT AMOUNT (tUSD8 / fUSDC)</label>
+                <label class="flbl" for="vault-amt" id="vault-amt-lbl">GRANT AMOUNT (tUSD8 / fUSDC)</label>
                 <input class="finput" id="vault-amt" type="text" value="10.00" />
               </div>
             </div>
@@ -568,9 +589,10 @@
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
               <button class="btn-violet" onclick="openWalletModal(false)">🔌 Connect Wallet</button>
               <button class="btn-mint" id="btn-disburse" onclick="disburseTusd8()">⚡ Send Real tUSD8 Payout</button>
-              <button class="btn-subtle" id="btn-test-fusdc" style="border-color:rgba(124,101,240,0.45);color:#dcd6ff;" onclick="sendFakeUsdcTest()">🧪 Test Fake USDC (fUSDC · 0-Gas Sign)</button>
+              <button class="btn-subtle" id="btn-deploy-vault" style="border-color:rgba(0,212,255,0.45);color:var(--cyan);" onclick="deployVaultContract()">🚀 1-Click Deploy Vault Contract</button>
+              <button class="btn-subtle" id="btn-test-fusdc" style="border-color:rgba(124,101,240,0.45);color:#dcd6ff;" onclick="sendFakeUsdcTest()">🧪 Test Fake USDC (0-Gas Sign)</button>
               <button class="btn-subtle" onclick="faucetFakeUsdc()">+1,000 fUSDC Faucet</button>
-              <a class="btn-subtle" href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank">tUSD8 Explorer ↗</a>
+              <a class="btn-subtle" id="vault-explorer-link" href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank">Token Explorer ↗</a>
             </div>
 
             <div id="vault-notice" class="notice"></div>
@@ -578,8 +600,8 @@
 
           <div class="card">
             <div class="sec-head">
-              <span class="sec-title">PqZkGrantVault.sol (Remix-Ready Solidity Contract)</span>
-              <span style="font-family:var(--mono);font-size:11px;color:var(--cyan);">Constructor arg: 0x4565…3483</span>
+              <span class="sec-title">PqZkGrantVault.sol (Compiled solc 0.8.28 · Ready for Base / Arbitrum / Polygon / Aevum)</span>
+              <span style="font-family:var(--mono);font-size:11px;color:var(--cyan);" id="vault-ctor-hint">Constructor arg: 0x4565…3483</span>
             </div>
             <pre class="code-block" id="sol-preview"></pre>
           </div>

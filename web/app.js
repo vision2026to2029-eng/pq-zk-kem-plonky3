@@ -36,15 +36,139 @@ const DEFAULT_SPENT = [
   '1161e770385005f7725e40205827250172493af557dfb38a6ad15b8b2b8e2145'
 ];
 
-// MUST be lowercase hex '0xabe5' per EIP-3085 / EIP-3326 (Rabby & MetaMask strict check!)
-const AEVUM = {
-  chainId: '0xabe5',
-  chainName: 'QDay Aevum Testnet',
-  rpcUrls: ['https://rpc-test.qday.info'],
-  blockExplorerUrls: ['https://explorer-test.qday.info'],
-  nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }
+// Multi-Network Registry: Testnet (QDay Aevum) + Low-Fee Mainnets (Base, Arbitrum One, Polygon PoS)
+// All chainIds are strictly lowercase hex per EIP-3085 / EIP-3326 (Rabby & MetaMask compatible)
+const NETWORKS = {
+  aevum_testnet: {
+    key: 'aevum_testnet',
+    mode: 'testnet',
+    shortLabel: 'Aevum 44005',
+    chainId: '0xabe5',
+    chainIdDec: 44005,
+    chainName: 'QDay Aevum Testnet',
+    rpcUrls: ['https://rpc-test.qday.info'],
+    blockExplorerUrls: ['https://explorer-test.qday.info'],
+    nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 },
+    tokenSymbol: 'tUSD8',
+    tokenAddress: '0x456569838f1d43009A91ebA4263147Afd7233483'
+  },
+  base_mainnet: {
+    key: 'base_mainnet',
+    mode: 'mainnet',
+    shortLabel: 'Base 8453',
+    chainId: '0x2105',
+    chainIdDec: 8453,
+    chainName: 'Base Mainnet',
+    rpcUrls: ['https://mainnet.base.org'],
+    blockExplorerUrls: ['https://basescan.org'],
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    tokenSymbol: 'USDC',
+    tokenAddress: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
+  },
+  arbitrum_mainnet: {
+    key: 'arbitrum_mainnet',
+    mode: 'mainnet',
+    shortLabel: 'Arbitrum 42161',
+    chainId: '0xa4b1',
+    chainIdDec: 42161,
+    chainName: 'Arbitrum One',
+    rpcUrls: ['https://arb1.arbitrum.io/rpc'],
+    blockExplorerUrls: ['https://arbiscan.io'],
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    tokenSymbol: 'USDC',
+    tokenAddress: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'
+  },
+  polygon_mainnet: {
+    key: 'polygon_mainnet',
+    mode: 'mainnet',
+    shortLabel: 'Polygon 137',
+    chainId: '0x89',
+    chainIdDec: 137,
+    chainName: 'Polygon PoS',
+    rpcUrls: ['https://polygon-bor-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://polygonscan.com'],
+    nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 },
+    tokenSymbol: 'USDC',
+    tokenAddress: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
+  }
 };
-const TUSD8 = '0x456569838f1d43009A91ebA4263147Afd7233483';
+const AEVUM = NETWORKS.aevum_testnet;
+const TUSD8 = NETWORKS.aevum_testnet.tokenAddress;
+
+function getActiveNet() {
+  const key = (typeof MEM !== 'undefined' && MEM?.activeNetwork) || 'aevum_testnet';
+  return NETWORKS[key] || NETWORKS.aevum_testnet;
+}
+
+function renderNetworkUI() {
+  const net = getActiveNet();
+  const sel = document.getElementById('network-select');
+  if (sel) sel.value = net.key;
+
+  const badge = document.getElementById('net-mode-badge');
+  if (badge) {
+    badge.textContent = net.mode === 'mainnet' ? 'MAINNET' : 'TESTNET';
+    badge.className = 'net-mode-badge ' + net.mode;
+  }
+
+  const pill = document.getElementById('top-net-pill');
+  if (pill) pill.textContent = net.shortLabel;
+
+  document.querySelectorAll('#vault-net-pills .net-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.net === net.key);
+  });
+
+  const title = document.getElementById('vault-title');
+  if (title) title.textContent = `${net.chainName} — ${net.tokenSymbol} Grant Settlement`;
+  const sub = document.getElementById('vault-subtitle');
+  if (sub) {
+    sub.textContent = `Chain ID ${net.chainIdDec} (${net.chainId}) · RPC: ${net.rpcUrls[0]} · ${net.mode === 'mainnet' ? 'Real Circle Native' : 'Testnet'} ${net.tokenSymbol} (6 decimals)`;
+  }
+  const tokLbl = document.getElementById('vault-token-lbl');
+  if (tokLbl) tokLbl.textContent = `${net.tokenSymbol} BALANCE (${net.chainName.toUpperCase()})`;
+  const gasLbl = document.getElementById('vault-gas-lbl');
+  if (gasLbl) gasLbl.textContent = `${net.nativeCurrency.symbol} GAS (CHAIN ${net.chainIdDec})`;
+  const amtLbl = document.getElementById('vault-amt-lbl');
+  if (amtLbl) amtLbl.textContent = `GRANT AMOUNT (${net.tokenSymbol} / fUSDC)`;
+  const btnDis = document.getElementById('btn-disburse');
+  if (btnDis) btnDis.textContent = `⚡ Send Real ${net.tokenSymbol} Payout`;
+  const btnDep = document.getElementById('btn-deploy-vault');
+  if (btnDep) btnDep.textContent = `🚀 Deploy Vault on ${net.shortLabel.split(' ')[0]}`;
+  const exp = document.getElementById('vault-explorer-link');
+  if (exp) {
+    exp.href = `${net.blockExplorerUrls[0]}/token/${net.tokenAddress}`;
+    exp.textContent = `${net.tokenSymbol} Explorer ↗`;
+  }
+  const ctor = document.getElementById('vault-ctor-hint');
+  if (ctor) {
+    ctor.textContent = `Constructor arg (${net.tokenSymbol}): ${net.tokenAddress.slice(0, 6)}…${net.tokenAddress.slice(-4)}`;
+  }
+
+  const vInput = document.getElementById('vault-contract');
+  if (vInput && MEM?.deployedVaults) {
+    vInput.value = MEM.deployedVaults[net.key] || '';
+  }
+}
+
+async function selectNetwork(netKey) {
+  if (!NETWORKS[netKey]) return;
+  MEM.activeNetwork = netKey;
+  saveMemory();
+  renderNetworkUI();
+
+  const net = getActiveNet();
+  toast(true, `Switched to ${net.chainName} (${net.mode.toUpperCase()} · ${net.tokenSymbol})`);
+
+  if (activeEthProvider && !activeEthProvider.isSandboxTestWallet) {
+    const res = await switchOrAddAevum(activeEthProvider);
+    if (!res.switched) {
+      toast(false, `Wallet network switch note: ${res.reason}`);
+    }
+  }
+  if (walletAddr) {
+    await refreshBalances();
+  }
+}
 
 const VAULT_SOL = `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
@@ -273,12 +397,20 @@ function renderWalletModalList() {
 }
 
 async function switchOrAddAevum(eth) {
+  const net = getActiveNet();
+  const addParams = {
+    chainId: net.chainId,
+    chainName: net.chainName,
+    rpcUrls: net.rpcUrls,
+    blockExplorerUrls: net.blockExplorerUrls,
+    nativeCurrency: net.nativeCurrency
+  };
   try {
     const cur = await eth.request({ method: 'eth_chainId' });
-    if (cur && String(cur).toLowerCase() === AEVUM.chainId) return { switched: true };
+    if (cur && String(cur).toLowerCase() === net.chainId) return { switched: true };
     await eth.request({
       method: 'wallet_switchEthereumChain',
-      params: [{ chainId: AEVUM.chainId }]
+      params: [{ chainId: net.chainId }]
     });
     return { switched: true };
   } catch (err) {
@@ -288,20 +420,23 @@ async function switchOrAddAevum(eth) {
     try {
       await eth.request({
         method: 'wallet_addEthereumChain',
-        params: [AEVUM]
+        params: [addParams]
       });
       return { switched: true };
     } catch (addErr) {
-      return { switched: false, reason: addErr?.message || 'Could not add QDay Aevum network automatically.' };
+      return { switched: false, reason: addErr?.message || `Could not add ${net.chainName} automatically.` };
     }
   }
 }
 
 async function finalizeWalletAuth(address, walletName, watchOnly = false, signature = null) {
   walletAddr = address;
+  const net = getActiveNet();
   const apiRes = await apiSessionPost({
     action: 'login_wallet',
     address,
+    network: net.key,
+    known_fusdc: MEM.fusdcBalance,
     wallet_name: walletName,
     watch_only: watchOnly,
     signature,
@@ -776,6 +911,7 @@ function renderAll() {
   const solEl = document.getElementById('sol-preview');
   if (solEl) solEl.textContent = VAULT_SOL;
 
+  renderNetworkUI();
   renderSavedAccounts();
   renderProgress();
   renderVotingUI();
@@ -1019,8 +1155,11 @@ async function verifyCustomJson() {
 // =========================================================================
 function applyBalanceDisplay(b) {
   if (!b) return;
-  document.getElementById('vault-tusd8-val').textContent = `${b.tusd8} tUSD8`;
-  document.getElementById('vault-gas-val').textContent = `${b.tqday} tQDAY`;
+  const net = getActiveNet();
+  const tokSym = b.token_symbol || net.tokenSymbol;
+  const gasSym = b.gas_symbol || net.nativeCurrency.symbol;
+  document.getElementById('vault-tusd8-val').textContent = `${b.stable ?? b.tusd8} ${tokSym}`;
+  document.getElementById('vault-gas-val').textContent = `${b.gas ?? b.tqday} ${gasSym}`;
   if (b.fusdc) {
     MEM.fusdcBalance = b.fusdc;
     const fusdcEl = document.getElementById('vault-fusdc-val');
@@ -1031,9 +1170,11 @@ function applyBalanceDisplay(b) {
 
 async function refreshBalances() {
   if (!walletAddr) return;
+  const net = getActiveNet();
   const res = await apiSessionPost({
     action: 'aevum_balance',
     address: walletAddr,
+    network: net.key,
     known_fusdc: MEM.fusdcBalance,
     vault_address: document.getElementById('vault-contract')?.value?.trim() || ''
   });
@@ -1065,9 +1206,9 @@ async function faucetFakeUsdc() {
 
 async function sendFakeUsdcTest() {
   const btn = document.getElementById('btn-test-fusdc');
+  const net = getActiveNet();
   let eth = activeEthProvider || discoveredWallets[0]?.provider || getFallbackInjectedProvider();
   if (!eth || !walletAddr) {
-    // Auto-connect built-in Sandbox Test Wallet if no extension wallet is connected yet!
     await connectSandboxWallet();
     eth = activeEthProvider;
   }
@@ -1078,7 +1219,6 @@ async function sendFakeUsdcTest() {
     if (accounts && accounts[0]) walletAddr = accounts[0];
 
     let rec = document.getElementById('vault-rec').value.trim();
-    // Default to a distinct test treasury recipient so sender balance visibly drops (e.g. 1000.00 -> 990.00)
     if (!/^0x[0-9a-fA-F]{40}$/.test(rec) || rec.toLowerCase() === walletAddr.toLowerCase()) {
       rec = '0x000000000000000000000000000000000000dEaD';
       document.getElementById('vault-rec').value = rec;
@@ -1087,7 +1227,7 @@ async function sendFakeUsdcTest() {
 
     const signMsg =
       `PQ-ZK Sandbox Fake USDC (fUSDC) Transfer Test\n` +
-      `Chain: QDay Aevum Testnet (0xabe5 / 44005)\n` +
+      `Chain: ${net.chainName} (${net.chainId} / ${net.chainIdDec})\n` +
       `Token: fUSDC (Non-Redeemable Sandbox Test Token)\n` +
       `From: ${walletAddr}\n` +
       `To: ${rec}\n` +
@@ -1106,6 +1246,7 @@ async function sendFakeUsdcTest() {
       from: walletAddr,
       to: rec,
       amount: amtStr,
+      network: net.key,
       known_fusdc: MEM.fusdcBalance,
       signature
     });
@@ -1119,7 +1260,7 @@ async function sendFakeUsdcTest() {
     recordMemoryEvent(
       'tx',
       `[SANDBOX] Sent ${res.amount} Fake USDC (fUSDC)`,
-      `Wallet Signed (0-Gas) · ${walletAddr.slice(0, 8)}… → ${rec.slice(0, 10)}… · New Balance: ${res.fusdc_balance} fUSDC`,
+      `${net.chainName} · 0-Gas Signed · ${walletAddr.slice(0, 8)}… → ${rec.slice(0, 10)}… · New Balance: ${res.fusdc_balance} fUSDC`,
       res.tx_hash
     );
     showNotice(
@@ -1129,7 +1270,7 @@ async function sendFakeUsdcTest() {
         `Wallet Signature: <code>${signature.slice(0, 22)}…${signature.slice(-12)}</code> (65-byte EIP-191 verified)<br/>` +
         `Sandbox Receipt: <code>${res.tx_hash}</code><br/>` +
         `Updated fUSDC Balance: <b>${res.fusdc_balance} fUSDC</b><br/>` +
-        `QDay Aevum EVM ABI Dry-Run: <code>${res.aevum_evm_dry_run}</code>`
+        `${net.chainName} EVM ABI Dry-Run: <code>${res.aevum_evm_dry_run}</code>`
     );
     toast(true, `Fake USDC test passed! ${res.amount} fUSDC signed & sent (Balance: ${res.fusdc_balance} fUSDC)`);
   } catch (e) {
@@ -1165,11 +1306,11 @@ function parseUnits6(str) {
   return w * 1000000n + f;
 }
 
-async function waitForTxReceipt(txHash) {
+async function waitForTxReceipt(txHash, rpcUrl = getActiveNet().rpcUrls[0]) {
   for (let i = 0; i < 45; i++) {
     await sleep(1500);
     try {
-      const r = await fetch(AEVUM.rpcUrls[0], {
+      const r = await fetch(rpcUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [txHash] })
@@ -1181,9 +1322,91 @@ async function waitForTxReceipt(txHash) {
   return null;
 }
 
+// 1-Click Real In-Browser Contract Deployment of PqZkGrantVault.sol on Base / Arbitrum / Polygon Mainnet or Aevum Testnet
+async function deployVaultContract() {
+  const btn = document.getElementById('btn-deploy-vault');
+  const net = getActiveNet();
+  const eth = activeEthProvider || discoveredWallets[0]?.provider || getFallbackInjectedProvider();
+  if (!eth || !walletAddr || eth.isSandboxTestWallet) {
+    openWalletModal(false);
+    toast(false, `Connect Rabby or MetaMask (with small ${net.nativeCurrency.symbol} gas) to deploy on ${net.chainName}.`);
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    const accounts = await eth.request({ method: 'eth_requestAccounts' });
+    walletAddr = accounts[0];
+    showNotice('vault-notice', true, `Switching wallet to <b>${net.chainName} (${net.chainId})</b> & loading compiled solc 0.8.28 bytecode…`);
+    const sw = await switchOrAddAevum(eth);
+    if (!sw.switched) throw new Error(sw.reason || `Please switch wallet to ${net.chainName}.`);
+
+    const artifact = await fetch('/artifacts/PqZkGrantVault.compiled.json').then(r => {
+      if (!r.ok) throw new Error('Compiled bytecode artifact not found.');
+      return r.json();
+    });
+
+    // ABI-encode constructor(address _tUsd8) with active network's real USDC / tUSD8 contract
+    const encodedArg = net.tokenAddress.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    const deployData = artifact.bytecode + encodedArg;
+
+    showNotice(
+      'vault-notice',
+      true,
+      `Confirm <b>PqZkGrantVault(${net.tokenSymbol})</b> deployment in your wallet on <b>${net.chainName}</b>…<br/>` +
+        `Constructor Token: <code>${net.tokenAddress}</code>`
+    );
+
+    const txHash = await eth.request({
+      method: 'eth_sendTransaction',
+      params: [{ from: walletAddr, data: deployData }]
+    });
+
+    const txUrl = `${net.blockExplorerUrls[0]}/tx/${txHash}`;
+    showNotice('vault-notice', true, `<b>[DEPLOY TX SENT]</b> Mining on ${net.chainName}…<br/><a href="${txUrl}" target="_blank">${txUrl} ↗</a>`);
+    toast(true, `Vault deployment submitted on ${net.chainName}!`);
+
+    const rcpt = await waitForTxReceipt(txHash, net.rpcUrls[0]);
+    const contractAddr = rcpt?.contractAddress || '';
+    const blockDec = rcpt ? parseInt(rcpt.blockNumber, 16) : 'confirmed';
+
+    if (contractAddr) {
+      if (!MEM.deployedVaults) MEM.deployedVaults = {};
+      MEM.deployedVaults[net.key] = contractAddr;
+      document.getElementById('vault-contract').value = contractAddr;
+      saveMemory();
+    }
+
+    const contractUrl = contractAddr ? `${net.blockExplorerUrls[0]}/address/${contractAddr}` : txUrl;
+    recordMemoryEvent(
+      'tx',
+      `Deployed PqZkGrantVault on ${net.chainName}`,
+      `Token: ${net.tokenSymbol} (${net.tokenAddress}) · Block #${blockDec} · Contract: ${contractAddr || 'pending'}`,
+      contractAddr || txHash,
+      contractUrl
+    );
+    showNotice(
+      'vault-notice',
+      true,
+      `<b>[VAULT DEPLOYED ON ${net.chainName.toUpperCase()} ✓]</b> Block #${blockDec}<br/>` +
+        `Contract Address: <code>${contractAddr || txHash}</code> (auto-filled above)<br/>` +
+        `Explorer: <a href="${contractUrl}" target="_blank">${contractUrl} ↗</a>`
+    );
+    toast(true, `PqZkGrantVault deployed on ${net.chainName}!`);
+    await refreshBalances();
+  } catch (e) {
+    const msg = e?.shortMessage || e?.reason || e?.message || String(e);
+    showNotice('vault-notice', false, `[DEPLOY FAILED] ${msg}`);
+    toast(false, `Deploy failed: ${msg}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function disburseTusd8() {
   const btn = document.getElementById('btn-disburse');
-  const eth = activeEthProvider || (discoveredWallets[0]?.provider) || getFallbackInjectedProvider();
+  const net = getActiveNet();
+  const eth = activeEthProvider || discoveredWallets[0]?.provider || getFallbackInjectedProvider();
   if (!eth || !walletAddr) {
     openWalletModal(false);
     toast(false, 'Select a browser wallet (Rabby / MetaMask) first to sign the transaction.');
@@ -1203,7 +1426,7 @@ async function disburseTusd8() {
     const vAddr = document.getElementById('vault-contract').value.trim();
 
     let txHash = '';
-    let mode = 'Direct tUSD8 ERC-20';
+    let mode = `Direct ${net.tokenSymbol} ERC-20`;
 
     if (/^0x[0-9a-fA-F]{40}$/.test(vAddr) && window.ethers) {
       mode = 'PqZkGrantVault.releaseGrant()';
@@ -1225,27 +1448,27 @@ async function disburseTusd8() {
       );
       txHash = tx.hash;
     } else {
-      // Zero-dependency raw EIP-1193 eth_sendTransaction for tUSD8.transfer(rec, amtUnits)
+      // Zero-dependency raw EIP-1193 eth_sendTransaction for USDC/tUSD8.transfer(rec, amtUnits)
       const data = encodeErc20Transfer(rec, amtUnits);
       txHash = await eth.request({
         method: 'eth_sendTransaction',
-        params: [{ from: walletAddr, to: TUSD8, data }]
+        params: [{ from: walletAddr, to: net.tokenAddress, data }]
       });
     }
 
-    const url = `https://explorer-test.qday.info/tx/${txHash}`;
-    showNotice('vault-notice', true, `<b>[TX SENT]</b> Awaiting QDay Aevum confirmation…<br/><a href="${url}" target="_blank">${url}</a>`);
-    toast(true, 'tUSD8 transaction submitted to QDay Aevum!');
+    const url = `${net.blockExplorerUrls[0]}/tx/${txHash}`;
+    showNotice('vault-notice', true, `<b>[TX SENT]</b> Awaiting ${net.chainName} confirmation…<br/><a href="${url}" target="_blank">${url}</a>`);
+    toast(true, `${net.tokenSymbol} transaction submitted to ${net.chainName}!`);
 
-    const rcpt = await waitForTxReceipt(txHash);
+    const rcpt = await waitForTxReceipt(txHash, net.rpcUrls[0]);
     const blockDec = rcpt ? parseInt(rcpt.blockNumber, 16) : 'confirmed';
     MEM.checklist.payout = true;
-    recordMemoryEvent('tx', `Settled ${amtStr} tUSD8 on Aevum (Block #${blockDec})`, `${mode} → ${rec}`, txHash, url);
+    recordMemoryEvent('tx', `Settled ${amtStr} ${net.tokenSymbol} on ${net.chainName} (Block #${blockDec})`, `${mode} → ${rec}`, txHash, url);
     renderProgress();
     showNotice(
       'vault-notice',
       true,
-      `<b>[CONFIRMED ON-CHAIN ✓]</b> ${amtStr} tUSD8 settled in Block #${blockDec}<br/>` +
+      `<b>[CONFIRMED ON-CHAIN ✓]</b> ${amtStr} ${net.tokenSymbol} settled on ${net.chainName} (Block #${blockDec})<br/>` +
       `Explorer Proof: <a href="${url}" target="_blank">${url} ↗</a><br/>` +
       `<button class="btn-subtle" style="margin-top:8px;" onclick="copyText('${url}', this, '📋 Copy Explorer TX Link')">📋 Copy Explorer TX Link</button>`
     );

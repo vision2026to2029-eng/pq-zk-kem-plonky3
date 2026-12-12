@@ -3,8 +3,63 @@
 
 const crypto = require('node:crypto');
 
-const AEVUM_RPC = 'https://rpc-test.qday.info';
-const TUSD8_CONTRACT = '0x456569838f1d43009A91ebA4263147Afd7233483';
+const NETWORKS = {
+  aevum_testnet: {
+    key: 'aevum_testnet',
+    mode: 'testnet',
+    name: 'QDay Aevum Testnet',
+    chainId: '0xabe5',
+    chainIdDec: 44005,
+    rpc: 'https://rpc-test.qday.info',
+    explorer: 'https://explorer-test.qday.info',
+    gasSymbol: 'tQDAY',
+    tokenSymbol: 'tUSD8',
+    tokenAddress: '0x456569838f1d43009A91ebA4263147Afd7233483'
+  },
+  base_mainnet: {
+    key: 'base_mainnet',
+    mode: 'mainnet',
+    name: 'Base Mainnet',
+    chainId: '0x2105',
+    chainIdDec: 8453,
+    rpc: 'https://mainnet.base.org',
+    explorer: 'https://basescan.org',
+    gasSymbol: 'ETH',
+    tokenSymbol: 'USDC',
+    tokenAddress: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
+  },
+  arbitrum_mainnet: {
+    key: 'arbitrum_mainnet',
+    mode: 'mainnet',
+    name: 'Arbitrum One',
+    chainId: '0xa4b1',
+    chainIdDec: 42161,
+    rpc: 'https://arb1.arbitrum.io/rpc',
+    explorer: 'https://arbiscan.io',
+    gasSymbol: 'ETH',
+    tokenSymbol: 'USDC',
+    tokenAddress: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'
+  },
+  polygon_mainnet: {
+    key: 'polygon_mainnet',
+    mode: 'mainnet',
+    name: 'Polygon PoS',
+    chainId: '0x89',
+    chainIdDec: 137,
+    rpc: 'https://polygon-bor-rpc.publicnode.com',
+    explorer: 'https://polygonscan.com',
+    gasSymbol: 'POL',
+    tokenSymbol: 'USDC',
+    tokenAddress: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
+  }
+};
+
+function getNet(key) {
+  return NETWORKS[key] || NETWORKS.aevum_testnet;
+}
+
+const AEVUM_RPC = NETWORKS.aevum_testnet.rpc;
+const TUSD8_CONTRACT = NETWORKS.aevum_testnet.tokenAddress;
 const SESSION_SECRET = process.env.PQZK_SESSION_SECRET || 'pqzk-aevum-44005-session-hmac-v2';
 
 // Warm in-memory store (automatically uses Upstash/Vercel KV if KV_REST_API_URL + KV_REST_API_TOKEN are set)
@@ -92,8 +147,8 @@ function clearSessionCookie(res) {
   res.setHeader('Set-Cookie', 'pqzk_session=; Path=/; Max-Age=0; SameSite=Lax; Secure');
 }
 
-async function rpcCall(method, params) {
-  const r = await fetch(AEVUM_RPC, {
+async function rpcCall(method, params, rpcUrl = AEVUM_RPC) {
+  const r = await fetch(rpcUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
@@ -123,24 +178,25 @@ async function setFusdcCents(address, cents) {
   await kvSet(key, { cents, updatedAt: new Date().toISOString() });
 }
 
-async function fetchAevumBalances(address, vaultAddress, hintFusdcStr) {
+async function fetchAevumBalances(address, vaultAddress, hintFusdcStr, networkKey = 'aevum_testnet') {
+  const net = getNet(networkKey);
   const cleanAddr = address.toLowerCase().replace(/^0x/, '').padStart(64, '0');
   const balanceOfData = '0x70a08231' + cleanAddr;
 
   const calls = [
-    rpcCall('eth_getBalance', [address, 'latest']),
-    rpcCall('eth_call', [{ to: TUSD8_CONTRACT, data: balanceOfData }, 'latest']),
-    rpcCall('eth_chainId', []),
+    rpcCall('eth_getBalance', [address, 'latest'], net.rpc),
+    rpcCall('eth_call', [{ to: net.tokenAddress, data: balanceOfData }, 'latest'], net.rpc),
+    rpcCall('eth_chainId', [], net.rpc),
     getOrInitFusdcCents(address, hintFusdcStr)
   ];
   if (vaultAddress && /^0x[0-9a-fA-F]{40}$/.test(vaultAddress)) {
     const cleanVault = vaultAddress.toLowerCase().replace(/^0x/, '').padStart(64, '0');
-    calls.push(rpcCall('eth_call', [{ to: TUSD8_CONTRACT, data: '0x70a08231' + cleanVault }, 'latest']));
+    calls.push(rpcCall('eth_call', [{ to: net.tokenAddress, data: '0x70a08231' + cleanVault }, 'latest'], net.rpc));
   }
 
   const results = await Promise.all(calls);
   const gasWei = BigInt(results[0] || '0x0');
-  const tusd8Raw = BigInt(results[1] === '0x' ? '0x0' : results[1] || '0x0');
+  const tokenRaw = BigInt(results[1] === '0x' ? '0x0' : results[1] || '0x0');
   const fusdcCents = results[3];
   const vaultRaw = results[4] ? BigInt(results[4] === '0x' ? '0x0' : results[4]) : null;
 
@@ -152,10 +208,16 @@ async function fetchAevumBalances(address, vaultAddress, hintFusdcStr) {
   };
 
   return {
-    chain_id: results[2] || '0xabe5',
+    network: net.key,
+    mode: net.mode,
+    chain_id: results[2] || net.chainId,
     address,
+    gas_symbol: net.gasSymbol,
+    token_symbol: net.tokenSymbol,
     tqday: formatUnits(gasWei, 18, 4),
-    tusd8: formatUnits(tusd8Raw, 6, 2),
+    tusd8: formatUnits(tokenRaw, 6, 2),
+    gas: formatUnits(gasWei, 18, 4),
+    stable: formatUnits(tokenRaw, 6, 2),
     fusdc: formatCents(fusdcCents),
     vault_tusd8: vaultRaw !== null ? formatUnits(vaultRaw, 6, 2) : null
   };
@@ -238,7 +300,7 @@ const handler = async function handler(req, res) {
       const existing = await kvGet(`mem:${uid}`);
       let balances = null;
       try {
-        balances = await fetchAevumBalances(address, body.vault_address);
+        balances = await fetchAevumBalances(address, body.vault_address, body.known_fusdc, body.network);
       } catch {}
 
       return res.status(200).json({
@@ -316,17 +378,17 @@ const handler = async function handler(req, res) {
       return res.status(200).json({ ok: true, synced: true, updatedAt: snapshot.updatedAt });
     }
 
-    // 6. Server-side QDay Aevum Testnet Balance Proxy (zero CORS / provider lag!)
+    // 6. Server-side Multi-Network Balance Proxy (Testnet Aevum + Mainnet Base/Arbitrum/Polygon)
     if (action === 'aevum_balance') {
       const address = String(body.address || '').trim();
       if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
         return res.status(400).json({ ok: false, error: 'Invalid address' });
       }
       try {
-        const balances = await fetchAevumBalances(address, body.vault_address, body.known_fusdc);
+        const balances = await fetchAevumBalances(address, body.vault_address, body.known_fusdc, body.network);
         return res.status(200).json({ ok: true, balances });
       } catch (e) {
-        return res.status(502).json({ ok: false, error: `Aevum RPC error: ${e.message}` });
+        return res.status(502).json({ ok: false, error: `RPC error: ${e.message}` });
       }
     }
 
@@ -348,12 +410,13 @@ const handler = async function handler(req, res) {
       });
     }
 
-    // 8. Fake USDC (fUSDC) Signed Sandbox Transfer + Live QDay Aevum EVM eth_call Dry-Run
+    // 8. Fake USDC (fUSDC) Signed Sandbox Transfer + Live Active-Network EVM eth_call Dry-Run
     if (action === 'transfer_fusdc') {
       const from = String(body.from || '').trim();
       const to = String(body.to || '').trim();
       const signature = String(body.signature || '').trim();
       const amountNum = Number(body.amount);
+      const net = getNet(body.network);
       if (!/^0x[0-9a-fA-F]{40}$/.test(from) || !/^0x[0-9a-fA-F]{40}$/.test(to)) {
         return res.status(400).json({ ok: false, error: 'Invalid sender or recipient 0x address' });
       }
@@ -380,7 +443,7 @@ const handler = async function handler(req, res) {
         await setFusdcCents(to, toCents + amountCents);
       }
 
-      // Live QDay Aevum ERC-20 transfer(address,uint256) eth_call simulation
+      // Live active-network ERC-20 transfer(address,uint256) eth_call simulation
       const amtUnits6 = BigInt(amountCents) * 10000n;
       const calldata =
         '0xa9059cbb' +
@@ -388,10 +451,10 @@ const handler = async function handler(req, res) {
         amtUnits6.toString(16).padStart(64, '0');
       let evmDryRun = 'simulated';
       try {
-        await rpcCall('eth_call', [{ from, to: TUSD8_CONTRACT, data: calldata }, 'latest']);
-        evmDryRun = 'eth_call OK (sender also holds real tUSD8)';
+        await rpcCall('eth_call', [{ from, to: net.tokenAddress, data: calldata }, 'latest'], net.rpc);
+        evmDryRun = `eth_call OK on ${net.name} (sender also holds real ${net.tokenSymbol})`;
       } catch (rpcErr) {
-        evmDryRun = `ABI accepted by Aevum EVM (real tUSD8 check: ${rpcErr.message})`;
+        evmDryRun = `ABI accepted by ${net.name} EVM (real ${net.tokenSymbol} check: ${rpcErr.message})`;
       }
 
       const txHash =

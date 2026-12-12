@@ -1349,4 +1349,72 @@ pre.code-block {
 }
 .pct-btn:hover { border-color: var(--mint); color: var(--mint); }
 
+/* Network Switcher (Testnet / Mainnet) */
+.net-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  border-radius: 10px;
+  padding: 3px 8px;
+}
+.net-mode-badge {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+.net-mode-badge.testnet {
+  background: var(--cyan-soft);
+  color: var(--cyan);
+}
+.net-mode-badge.mainnet {
+  background: rgba(20, 241, 149, 0.18);
+  color: var(--mint);
+  border: 1px solid rgba(20, 241, 149, 0.4);
+}
+.net-select {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  outline: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 3px 2px;
+}
+.net-select option {
+  background: #0b0f16;
+  color: var(--text);
+}
+.net-pill-row {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.net-chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 7px 11px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.net-chip:hover { border-color: var(--border-hi); color: var(--text); }
+.net-chip.active {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: rgba(20, 241, 149, 0.09);
+}
+
+
 
