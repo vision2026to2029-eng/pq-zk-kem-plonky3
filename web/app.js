@@ -181,6 +181,9 @@ interface IERC20 {
 contract PqZkGrantVault {
     IERC20 public immutable tUsd8;
     address public immutable authority;
+    address public feeCollector;
+    uint256 public protocolFeeBps = 75; // 0.75% automatic protocol fee (max 1% = 100 bps)
+    uint256 public constant MAX_FEE_BPS = 100;
     mapping(bytes32 => bool) public executedQuests;
 
     event GrantDisbursed(
@@ -188,15 +191,18 @@ contract PqZkGrantVault {
         bytes32 indexed merkleRoot,
         bytes32 indexed tallyHash,
         address recipient,
-        uint256 amount,
+        uint256 netAmount,
+        uint256 feeAmount,
         uint256 validVotes
     );
+    event ProtocolFeeUpdated(uint256 newFeeBps, address newFeeCollector);
 
-    // QDay Aevum Testnet tUSD8: 0x456569838f1d43009A91ebA4263147Afd7233483
+    // Base USDC: 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 | Aevum tUSD8: 0x4565...3483
     constructor(address _tUsd8) {
-        require(_tUsd8 != address(0), "Invalid tUSD8");
+        require(_tUsd8 != address(0), "Invalid token address");
         tUsd8 = IERC20(_tUsd8);
         authority = msg.sender;
+        feeCollector = msg.sender;
     }
 
     function releaseGrant(
@@ -207,12 +213,27 @@ contract PqZkGrantVault {
         uint256 amount,
         uint256 validVotes
     ) external {
-        require(msg.sender == authority, "Only authority");
-        require(!executedQuests[electionId], "Already paid");
+        require(msg.sender == authority, "Only tally authority");
+        require(!executedQuests[electionId], "Quest grant already paid");
         require(recipient != address(0) && amount > 0 && validVotes > 0, "Invalid args");
+        require(tUsd8.balanceOf(address(this)) >= amount, "Insufficient balance in vault");
         executedQuests[electionId] = true;
-        require(tUsd8.transfer(recipient, amount), "tUSD8 transfer failed");
-        emit GrantDisbursed(electionId, merkleRoot, tallyHash, recipient, amount, validVotes);
+
+        // Automatic Protocol Fee (0.75%, max 1%) -> feeCollector wallet
+        uint256 feeAmount = (amount * protocolFeeBps) / 10_000;
+        uint256 netAmount = amount - feeAmount;
+        if (feeAmount > 0) require(tUsd8.transfer(feeCollector, feeAmount), "Fee transfer failed");
+        require(tUsd8.transfer(recipient, netAmount), "Recipient transfer failed");
+
+        emit GrantDisbursed(electionId, merkleRoot, tallyHash, recipient, netAmount, feeAmount, validVotes);
+    }
+
+    function setFeeConfig(uint256 _feeBps, address _feeCollector) external {
+        require(msg.sender == authority, "Only tally authority");
+        require(_feeBps <= MAX_FEE_BPS && _feeCollector != address(0), "Invalid fee config");
+        protocolFeeBps = _feeBps;
+        feeCollector = _feeCollector;
+        emit ProtocolFeeUpdated(_feeBps, _feeCollector);
     }
 }`;
 
