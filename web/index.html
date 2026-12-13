@@ -158,6 +158,7 @@
               </optgroup>
             </select>
           </div>
+          <button class="btn-mint" style="padding:7px 11px;font-size:12px;" onclick="openCreateCampaignModal()" title="Create New ZK-Vault / Ballot Campaign">+ Create ZK-Vault</button>
           <button class="btn-subtle" onclick="startTour(0)" title="Interactive Guided Tour">✦ Tour</button>
           <div class="user-chip" id="user-chip">
             <span class="live-dot"></span>
@@ -377,7 +378,17 @@
                 <div class="step-card-title">Plonky3 True ZK-STARK + ML-KEM-768 Ballot Prover</div>
                 <div class="step-card-sub" style="margin-bottom:0;">512×85 BabyBear AIR · Max Degree 3 · 41 Public Values · Depth-12 Merkle</div>
               </div>
-              <a class="btn-subtle" href="/artifacts/election_config.json" target="_blank">election_config.json ↗</a>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn-mint" style="padding:7px 12px;font-size:12px;" onclick="openCreateCampaignModal()">+ Create New ZK-Vault / Ballot</button>
+                <a class="btn-subtle" href="/artifacts/election_config.json" target="_blank">Config JSON ↗</a>
+              </div>
+            </div>
+
+            <label class="flbl" for="campaign-switcher">ACTIVE ZK-VAULT / BALLOT CAMPAIGN</label>
+            <select class="fselect" id="campaign-switcher" onchange="switchCampaign(this.value)"></select>
+
+            <div class="hash-strip" style="margin-bottom:14px;">
+              DEPTH-12 POSEIDON2 MERKLE ROOT: <b id="active-merkle-root-lbl">2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0</b>
             </div>
 
             <label class="flbl" for="voter-select">ELIGIBLE VOTER IDENTITY (PRIVATE WITNESS — NEVER LEAVES CLIENT)</label>
@@ -475,6 +486,21 @@
             </div>
 
             <div id="vault-notice" class="notice"></div>
+          </div>
+
+          <!-- Batch Multi-Recipient Campaign Payout Queue -->
+          <div class="card hidden" id="vault-batch-card">
+            <div class="sec-head">
+              <div>
+                <div class="sec-title">Campaign Batch USDC / tUSD8 Distribution Queue</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:3px;" id="vault-batch-summary"></div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn-mint" style="padding:7px 12px;font-size:12px;" onclick="runBatchPayout(false)">⚡ Run Real Batch Payout</button>
+                <button class="btn-subtle" style="padding:7px 12px;font-size:12px;border-color:rgba(124,101,240,0.45);color:#dcd6ff;" onclick="runBatchPayout(true)">🧪 Batch Fake USDC (0-Gas)</button>
+              </div>
+            </div>
+            <div id="vault-batch-list"></div>
           </div>
 
           <div class="card">
@@ -733,6 +759,62 @@ cargo test --workspace</pre>
     </div>
   </div>
 
+  <!-- CREATE NEW ZK-VAULT / BALLOT CAMPAIGN MODAL -->
+  <div id="create-campaign-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeCreateCampaignModal()">
+    <div class="modal-card" style="max-width:560px;max-height:90vh;overflow-y:auto;" role="dialog" aria-label="Create New ZK-Vault Campaign">
+      <div class="sec-head" style="margin-bottom:10px;">
+        <div>
+          <div style="font-size:17.5px;font-weight:700;">Create New ZK-Vault / Ballot Campaign</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">Upload your Merkle voter/payroll list, bind your Treasury Vault, and launch private voting + batch USDC payouts in seconds.</div>
+        </div>
+        <button class="sec-link" onclick="closeCreateCampaignModal()" style="font-family:var(--mono);font-size:14px;">✕</button>
+      </div>
+
+      <label class="flbl" for="camp-title">CAMPAIGN / BALLOT TITLE</label>
+      <input class="finput" id="camp-title" type="text" value="Q1 Core Contributors Secret Vote & USDC Payroll" />
+
+      <label class="flbl" for="camp-options">SECRET BALLOT OPTIONS (2–4 OPTIONS, ONE PER LINE)</label>
+      <textarea class="farea" id="camp-options" style="min-height:76px;margin-bottom:12px;">Approve &amp; Distribute Batch USDC
+Request Milestone Revision
+Abstain</textarea>
+
+      <div class="sec-head" style="margin-bottom:6px;">
+        <label class="flbl" style="margin:0;" for="camp-voters">MERKLE ALLOWLIST &amp; PAYOUTS (ALIAS/0xADDRESS, AMOUNT_USDC)</label>
+        <label class="btn-subtle" style="padding:4px 9px;font-size:11px;cursor:pointer;">
+          📄 Upload .CSV / .TXT
+          <input type="file" accept=".csv,.txt" style="display:none;" onchange="handleCsvUpload(this)" />
+        </label>
+      </div>
+      <textarea class="farea" id="camp-voters" style="min-height:98px;margin-bottom:8px;" oninput="updateCampaignFeePreview()">alice.eth, 0x71C7656EC7ab88b098defB751B7401B5f6d8976F, 250.00
+bob.dev, 0x2546BcD3c84621e976D8185a91A922aE77ECEc30, 150.00
+carol.zk, 0xbDA5747bFD65F08deb54cb465eB87D40e51B197E, 100.00</textarea>
+
+      <div class="hash-strip" id="camp-fee-preview" style="margin-bottom:12px;font-size:11px;"></div>
+
+      <div class="grid-2">
+        <div>
+          <label class="flbl" for="camp-network">TREASURY NETWORK</label>
+          <select class="fselect" id="camp-network" style="margin-bottom:10px;">
+            <option value="base_mainnet">🔵 Base Mainnet (Real USDC)</option>
+            <option value="arbitrum_mainnet">🔷 Arbitrum One (Real USDC)</option>
+            <option value="polygon_mainnet">🟣 Polygon PoS (Real USDC)</option>
+            <option value="aevum_testnet">🧪 QDay Aevum Testnet (tUSD8)</option>
+          </select>
+        </div>
+        <div>
+          <label class="flbl" for="camp-vault-addr">TREASURY VAULT (OPTIONAL 0x…)</label>
+          <input class="finput" id="camp-vault-addr" type="text" placeholder="0x... (optional PqZkGrantVault)" style="margin-bottom:10px;" />
+        </div>
+      </div>
+
+      <button class="btn-mint" id="btn-submit-campaign" style="width:100%;padding:12px;font-size:13.5px;" onclick="submitCreateCampaign()">
+        🌳 Compute Depth-12 Poseidon2 Merkle Root &amp; Launch Campaign
+      </button>
+
+      <div id="camp-modal-notice" class="notice"></div>
+    </div>
+  </div>
+
   <!-- GLOBAL FLOATING TOAST NOTIFICATIONS -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
@@ -755,5 +837,6 @@ cargo test --workspace</pre>
 
   <script src="/app.js"></script>
   <script src="/dex.js"></script>
+  <script src="/campaign.js"></script>
 </body>
 </html>

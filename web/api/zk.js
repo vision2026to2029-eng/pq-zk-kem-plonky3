@@ -381,6 +381,98 @@ const handler = async function handler(req, res) {
       const out = verifyBallotServerless(body.config, body.ballot, body.seen_nullifiers || []);
       return res.status(200).json(out);
     }
+    if (body.action === 'create_campaign') {
+      const t0 = performance.now();
+      const title = String(body.title || 'Custom PQ-ZK Grant & Payroll').trim().slice(0, 120);
+      const rawOptions = Array.isArray(body.options) ? body.options.map(s => String(s).trim()).filter(Boolean) : [];
+      const options =
+        rawOptions.length >= 2
+          ? rawOptions.slice(0, 4).map((o, i) => (/^\d+:/.test(o) ? o : `${i}: ${o}`))
+          : ['0: Reject Proposal', '1: Approve & Disburse USDC', '2: Abstain'];
+      const rawVoters = Array.isArray(body.voters) ? body.voters.slice(0, 4096) : [];
+      if (rawVoters.length === 0) {
+        return res.status(400).json({ ok: false, error: 'Add at least 1 voter / recipient to build the Merkle tree.' });
+      }
+
+      const slug = crypto.randomBytes(3).toString('hex').toUpperCase();
+      const electionId = String(body.election_id || `ZK-VAULT-2026-${slug}`).trim().slice(0, 64);
+      const eid4 = electionIdFromStr(electionId);
+      const masterSeed = Buffer.alloc(32, 0x77);
+
+      const leaves8 = [];
+      const voters = [];
+      let totalPayout = 0;
+
+      for (let idx = 0; idx < rawVoters.length; idx++) {
+        const entry = rawVoters[idx];
+        const alias = String(typeof entry === 'string' ? entry : entry.alias || entry.address || `voter-${idx}`).trim();
+        const address =
+          typeof entry === 'object' && /^0x[0-9a-fA-F]{40}$/.test(entry.address || '')
+            ? entry.address.trim()
+            : /^0x[0-9a-fA-F]{40}$/.test(alias)
+              ? alias
+              : '';
+        const payout = Math.max(0, Number(typeof entry === 'object' ? entry.payout || 0 : 0)) || 0;
+        totalPayout += payout;
+
+        const seedBuf = Buffer.concat([
+          masterSeed,
+          Buffer.from(electionId, 'utf8'),
+          Buffer.from(alias, 'utf8'),
+          u64be(idx),
+        ]);
+        const sk8 = [];
+        for (let c = 0; c < 2; c++) {
+          const h = sha3_256([
+            Buffer.from('PQ-ZK-VOTING::VOTER-SECRET::v1::'),
+            Buffer.from([c]),
+            seedBuf,
+          ]);
+          for (let j = 0; j < 4; j++) {
+            sk8.push(BigInt(h.readUInt32BE(j * 4) & 0x3fffffff));
+          }
+        }
+        const leaf8 = hashIdentityLeaf(sk8);
+        leaves8.push(leaf8);
+        voters.push({
+          idx,
+          alias,
+          address,
+          payout: Number(payout.toFixed(2)),
+          leaf_hex: fieldsToHex(leaf8),
+          spent: false,
+        });
+      }
+
+      const root8 = computeMerkleRoot12(leaves8);
+      const rootHex = fieldsToHex(root8);
+      const protocolFee = Number((totalPayout * 0.0075).toFixed(2));
+      const netPayout = Number((totalPayout - protocolFee).toFixed(2));
+      const elapsed = Number((performance.now() - t0).toFixed(2));
+
+      return res.status(200).json({
+        ok: true,
+        merkle_compute_ms: elapsed,
+        campaign: {
+          schema_version: 'pq-zk-voting/v1.0',
+          election_id: electionId,
+          election_id_field_hex: fieldsToHex(eid4),
+          title,
+          max_choice: options.length - 1,
+          voter_merkle_root_hex: rootHex,
+          options,
+          voters,
+          counts: new Array(options.length).fill(0),
+          spentNullifiers: [],
+          network: String(body.network || 'base_mainnet'),
+          vault_address: String(body.vault_address || '').trim(),
+          total_payout_usdc: Number(totalPayout.toFixed(2)),
+          protocol_fee_usdc: protocolFee,
+          net_payout_usdc: netPayout,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    }
     if (body.action === 'cast_edge') {
       const t0 = performance.now();
       const { config, voter_index, voter_alias, choice } = body;
