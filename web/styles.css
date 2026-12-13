@@ -1416,5 +1416,15 @@ pre.code-block {
   background: rgba(20, 241, 149, 0.09);
 }
 
+.dex-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1020px) {
+  .dex-grid { grid-template-columns: 1fr; }
+}
+
 
 
