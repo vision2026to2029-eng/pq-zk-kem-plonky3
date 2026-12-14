@@ -225,18 +225,89 @@ const SCENARIOS = {
   }
 };
 
+const ROOT_CAUSE = {
+  reentrancy: {
+    vuln: 'Kontrat, <code>msg.sender.call{value: bal}("")</code> ile dış adrese ETH göndermeden önce <code>balances[msg.sender]</code> kaydını sıfırlamıyor. Saldırganın <code>receive()</code> fonksiyonu kontrolü devralıp aynı bakiye üzerinden <code>withdraw()</code> çağrısını döngüye sokarak kasayı boşaltıyor. Çözüm: <strong>Checks-Effects-Interactions (CEI)</strong> sırası + <code>nonReentrant</code> kilidi.',
+    fix: 'Yama, dış çağrıdan <b>önce</b> <code>balances[msg.sender] = 0</code> durumunu güncelledi ve <code>nonReentrant</code> kilidini devreye aldı. Saldırganın <code>receive()</code> üzerinden yaptığı 2. çağrı anında <code>REVERT("ReentrancyGuard: reentrant call")</code> ile reddedildi.'
+  },
+  replay: {
+    vuln: 'Zafiyetli oylama kontratı yalnızca ZK kanıtının geçerliliğini doğruluyor ancak kanıta bağlı benzersiz <code>nullifier</code> (veya imza nonce) değerini zincirde kaydetmiyor. Bu yüzden aynı geçerli kanıt defalarca tekrar (replay) edilerek sahte oylar üretilebiliyor. Çözüm: Deterministik <code>Poseidon2(sk || election_id)</code> nullifier kaydı.',
+    fix: 'Yama, ilk oy sonrası <code>spentNullifiers[nullifier] = true</code> kilidini işledi ve canlı <code>/api/zk</code> doğrulayıcı tekrar denemesini <code>REVERT("Nullifier already spent")</code> ile deterministik olarak engelledi.'
+  },
+  access: {
+    vuln: '<code>initialize()</code> fonksiyonunda tek seferlik çağrı kilidi (<code>initializer</code>), <code>emergencyWithdraw()</code> fonksiyonunda ise <code>onlyOwner</code> kontrolü bulunmuyor. Bu eksiklik, herhangi bir dış cüzdanın kendini <code>owner</code> atamasına ve yetkisiz şekilde kontrat durumunu ele geçirmesine (Privilege Escalation) yol açıyor.',
+    fix: 'Yama, <code>require(!initialized)</code> ve <code>modifier onlyOwner (msg.sender == owner)</code> korumalarını ekledi. Yetkisiz dış çağrı anında <code>REVERT("AccessControl: Not owner")</code> ile durduruldu.'
+  },
+  precision: {
+    vuln: 'Solidity ondalıklı sayı desteklemediği için bölme işlemi her zaman aşağı (0’a doğru) yuvarlanır. <code>(userDeposit / totalSupply) * rewardPool</code> sırası uygulandığında pay paydadan küçükse (<code>99 / 100 = 0</code>) ara sonuç <code>0</code> olur ve kullanıcının tüm ödülü kaybolur. Çözüm: Önce <code>1e18 (WAD)</code> ile çarpıp en son bölmek.',
+    fix: 'Yama, <code>(userDeposit * 1e18) / totalSupply</code> formülüyle çarpma işlemini bölmeden önce gerçekleştirdi. Yuvarlama kaybı <code>0</code> birime indirildi ve tam matematiksel doğruluk sağlandı.'
+  }
+};
+
+const SCENARIO_PROGRESS_KEY = {
+  reentrancy: 'reentrancy',
+  replay: 'double',
+  access: 'access',
+  precision: 'precision'
+};
+
 let activeScenarioId = 'reentrancy';
 const patchedState = { reentrancy: false, replay: false, access: false, precision: false };
 let codeViewMode = 'vuln'; // 'vuln' | 'safe'
+let activeRunId = 0;
 
 function escHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function fakeTxHash() {
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+  return '0x' + hex.slice(0, 12) + '…' + hex.slice(-8);
+}
+
+function renderScenarioTabBadges() {
+  document.querySelectorAll('#scenario-tabs .scenario-tab').forEach(btn => {
+    const scId = btn.dataset.sc;
+    const pKey = SCENARIO_PROGRESS_KEY[scId];
+    const done = Boolean(STATE?.completed?.[pKey]);
+    const numEl = btn.querySelector('.st-num');
+    if (numEl) {
+      const baseText = numEl.dataset.base || numEl.textContent.trim();
+      numEl.dataset.base = baseText;
+      numEl.innerHTML = done ? `${baseText} <span class="tab-done-badge">✓ Tamamlandı</span>` : baseText;
+    }
+  });
+}
+
+function showRootCauseBox(mode, title, badgeText, bodyHtml) {
+  const box = document.getElementById('sim-root-cause');
+  if (!box) return;
+  if (!mode) {
+    box.className = 'root-cause-box';
+    box.innerHTML = '';
+    return;
+  }
+  box.className = 'root-cause-box ' + mode;
+  box.innerHTML =
+    `<div class="root-cause-title"><span>${title}</span><span class="lab-tag ${mode === 'done' ? 'green' : 'red'}">${badgeText}</span></div>` +
+    `<div>${bodyHtml}</div>`;
 }
 
 function selectScenario(id) {
   if (!SCENARIOS[id]) return;
   activeScenarioId = id;
   codeViewMode = patchedState[id] ? 'safe' : 'vuln';
+  showRootCauseBox(null);
+  const txEl = document.getElementById('sim-tx-hash');
+  if (txEl) txEl.textContent = 'tx: pending';
+  const term = document.getElementById('sim-terminal');
+  if (term) {
+    term.innerHTML =
+      `<div class="t-dim">// ${SCENARIOS[id].title} hazır.</div>` +
+      `<div class="t-dim">// Parametreleri ayarlayıp "Saldırıyı Başlat (Run Exploit)" butonuna bas.</div>`;
+  }
   renderScenarioWorkspace();
 }
 
@@ -249,15 +320,16 @@ function toggleScenarioFix() {
   const next = !patchedState[activeScenarioId];
   patchedState[activeScenarioId] = next;
   codeViewMode = next ? 'safe' : 'vuln';
+  showRootCauseBox(null);
   renderScenarioWorkspace();
 
   const term = document.getElementById('sim-terminal');
   if (term) {
     term.innerHTML = next
       ? `<div class="t-ok">[PATCH APPLIED ✓] Güvenli kontrat yaması aktif edildi.</div>` +
-        `<div class="t-dim">// Şimdi aynı parametrelerle "Saldırıyı Başlat (Run Exploit)" butonuna basıp saldırının nasıl engellendiğini test et.</div>`
+        `<div class="t-dim">// Şimdi aynı parametrelerle "Saldırıyı Başlat (Run Exploit)" butonuna basıp REVERT çıktısını gör ve "Senaryo Tamamlandı" rozetini kazan.</div>`
       : `<div class="t-err">[VULNERABLE MODE] Zafiyetli kontrat geri yüklendi.</div>` +
-        `<div class="t-dim">// Saldırıyı başlatarak açığın nasıl sömürüldüğünü inceleyebilirsin.</div>`;
+        `<div class="t-dim">// Saldırıyı başlatarak Call Stack Trace & Kök Neden Analizini incele.</div>`;
   }
   toast(next, next ? 'Güvenlik yaması uygulandı! Şimdi saldırıyı tekrar test et.' : 'Zafiyetli koda geri dönüldü.');
 }
@@ -287,6 +359,7 @@ function renderScenarioWorkspace() {
   document.querySelectorAll('#scenario-tabs .scenario-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.sc === activeScenarioId);
   });
+  renderScenarioTabBadges();
 
   document.getElementById('sim-sc-title').textContent = `${sc.num} — ${sc.title}`;
   document.getElementById('sim-sc-sub').textContent = sc.subtitle;
@@ -303,7 +376,6 @@ function renderScenarioWorkspace() {
     fixBtn.className = isPatched ? 'btn' : 'btn btn-primary';
   }
 
-  // Render Parameter Inputs
   const pWrap = document.getElementById('sim-params-wrap');
   if (pWrap) {
     pWrap.innerHTML = sc.params
@@ -322,7 +394,6 @@ function renderScenarioWorkspace() {
       .join('');
   }
 
-  // Reset state tiles
   setStateTiles(
     isPatched ? 'PATCHED ✓' : 'VULNERABLE',
     isPatched ? 'var(--green)' : '#fb7185',
@@ -343,68 +414,102 @@ function setStateTiles(v1, c1, v2, c2, v3, c3) {
   if (s3) { s3.textContent = v3; s3.style.color = c3; }
 }
 
+async function streamTraceLines(term, traceFrames, runId) {
+  term.innerHTML = '';
+  for (const frame of traceFrames) {
+    if (runId !== activeRunId) return false;
+    const div = document.createElement('div');
+    div.className = frame.cls;
+    div.textContent = frame.txt;
+    term.appendChild(div);
+    term.scrollTop = term.scrollHeight;
+    await sleep(95);
+  }
+  return runId === activeRunId;
+}
+
 async function runActiveScenarioExploit() {
-  const sc = SCENARIOS[activeScenarioId];
+  const runId = ++activeRunId;
   const isPatched = patchedState[activeScenarioId];
   const term = document.getElementById('sim-terminal');
   if (!term) return;
 
-  const lines = [];
-  const push = (cls, txt) => lines.push(`<div class="${cls}">${txt}</div>`);
+  showRootCauseBox(null);
+  const txHash = fakeTxHash();
+  const txEl = document.getElementById('sim-tx-hash');
+  if (txEl) txEl.textContent = `tx: ${txHash}`;
+
+  const frames = [];
+  const f = (cls, txt) => frames.push({ cls, txt });
 
   // 1. REENTRANCY ATTACK
   if (activeScenarioId === 'reentrancy') {
     const vaultStart = Math.max(1, Number(document.getElementById('p-vault-eth')?.value || 10));
     const atkDep = Math.max(1, Number(document.getElementById('p-atk-eth')?.value || 1));
-    const depth = Math.min(20, Math.max(1, Number(document.getElementById('p-depth')?.value || 6)));
+    const depth = Math.min(12, Math.max(1, Number(document.getElementById('p-depth')?.value || 5)));
 
-    push('t-sky', `$ forge test --match-test testReentrancy --vault=${vaultStart}ETH --deposit=${atkDep}ETH`);
-    push('t-dim', `[1] Attacker deposits ${atkDep} ETH → Vault Total = ${vaultStart + atkDep} ETH`);
+    f('t-sky', `[TX ${txHash}] Traces for ReentrancyTest::testExploit()`);
+    f('t-dim', `├─ [21000] Attacker::deposit{value: ${atkDep} ETH}() → Vault::deposit()`);
+    f('t-dim', `│  └─ [STATE] Vault.balance: ${vaultStart} → ${vaultStart + atkDep} ETH | balances[Attacker]: 0 → ${atkDep} ETH`);
 
     if (!isPatched) {
       let vaultRem = vaultStart + atkDep;
       let stolen = 0;
+      f('t-amber', `├─ [94210] Attacker::attack() → VulnerableVault::withdraw()`);
       for (let i = 1; i <= depth && vaultRem >= atkDep; i++) {
         vaultRem -= atkDep;
         stolen += atkDep;
-        push('t-err', `[RE-ENTRY #${i}] withdraw() sent ${atkDep} ETH before balances[attacker]=0 → Vault: ${vaultRem} ETH | Attacker: ${stolen} ETH`);
+        const indent = '│  '.repeat(Math.min(i, 3));
+        f('t-err', `${indent}├─ [${14200 + i * 910}] VulnerableVault::call{value: ${atkDep} ETH}(Attacker) [balances[Attacker] STILL ${atkDep}!]`);
+        f('t-err', `${indent}│  ├─ Attacker::receive() → RE-ENTER VulnerableVault::withdraw() [#${i}]`);
+        f('t-dim', `${indent}│  └─ [STATE] Vault: ${vaultRem} ETH | Attacker Stolen: ${stolen} ETH`);
       }
-      push('t-err', `[EXPLOIT SUCCEEDED ✕] Kasa bakiyesi ${vaultStart + atkDep} ETH → ${vaultRem} ETH seviyesine indirildi! Saldırgan kârı: +${Math.max(0, stolen - atkDep)} ETH.`);
+      f('t-err', `└─ ← [Return] EXPLOIT SUCCEEDED (Vault drained ${vaultStart + atkDep} → ${vaultRem} ETH)`);
+
+      if (!(await streamTraceLines(term, frames, runId))) return;
       setStateTiles('DRAINED ✕', '#fb7185', `${vaultRem} ETH`, '#fb7185', `+${Math.max(0, stolen - atkDep)} ETH`, '#fb7185');
-      logConsole('EXPLOIT', 'red', '01. Reentrancy Attack Replicated', `Vault ${vaultStart + atkDep}→${vaultRem} ETH (${depth} re-entries)`);
+      showRootCauseBox('vuln', '🔍 Kök Neden Analizi (Root Cause · SWC-107)', 'EXPLOIT BAŞARILI', ROOT_CAUSE.reentrancy.vuln);
+      logConsole('EXPLOIT', 'red', '01. Reentrancy Call Stack Replicated', `Vault ${vaultStart + atkDep}→${vaultRem} ETH (${depth} re-entries)`);
     } else {
-      push('t-ok', `[CHECK] nonReentrant kilidi alındı → balances[attacker] = 0 (Dış çağrıdan ÖNCE sıfırlandı)`);
-      push('t-ok', `[CALL #1] Attacker sadece kendi ${atkDep} ETH depozitini çekti. Vault: ${vaultStart} ETH.`);
-      push('t-ok', `[RE-ENTRY #2] Attacker receive() tekrar withdraw() çağırdı → REVERT("ReentrancyGuard: reentrant call") ✓`);
-      push('t-ok', `[PATCH VERIFIED ✓] Kasa fonları (${vaultStart} ETH) tamamen korundu.`);
-      setStateTiles('BLOCKED ✓', 'var(--green)', `${vaultStart} ETH`, 'var(--green)', '0 ETH', 'var(--green)');
+      f('t-ok', `├─ [42180] Attacker::attack() → PatchedVault::withdraw()`);
+      f('t-ok', `│  ├─ [MODIFIER] nonReentrant: locked = false → true`);
+      f('t-ok', `│  ├─ [EFFECT] balances[Attacker]: ${atkDep} → 0 ETH (Dış çağrıdan ÖNCE sıfırlandı!)`);
+      f('t-sky', `│  ├─ [INTERACTION] PatchedVault::call{value: ${atkDep} ETH}(Attacker)`);
+      f('t-err', `│  │  ├─ Attacker::receive() → RE-ENTER PatchedVault::withdraw()`);
+      f('t-ok', `│  │  └─ ← [Revert] ReentrancyGuard: reentrant call (0x08c379a0)`);
+      f('t-ok', `└─ ← [Stop] PatchedVault.balance korunuyor: ${vaultStart} ETH ✓`);
+
+      if (!(await streamTraceLines(term, frames, runId))) return;
+      setStateTiles('REVERTED ✓', 'var(--green)', `${vaultStart} ETH`, 'var(--green)', '0 ETH', 'var(--green)');
       markCompleted('reentrancy');
-      logConsole('PATCHED ✓', 'green', '01. Reentrancy Guard & CEI Verified', `Re-entry blocked, ${vaultStart} ETH protected.`);
+      renderScenarioTabBadges();
+      showRootCauseBox('done', '🏆 Senaryo Tamamlandı — Yama Doğrulandı', '✓ ROZET KAZANILDI', ROOT_CAUSE.reentrancy.fix);
+      logConsole('PATCHED ✓', 'green', '01. Reentrancy Reverted (CEI + Guard)', `Vault ${vaultStart} ETH protected.`);
     }
   }
 
   // 2. DOUBLE VOTING / REPLAY ATTACK (WITH LIVE /api/zk VERIFIER!)
   else if (activeScenarioId === 'replay') {
     const voter = document.getElementById('p-voter')?.value || 'dev-alice.eth';
-    const replays = Math.min(10, Math.max(2, Number(document.getElementById('p-replays')?.value || 4)));
-
-    push('t-sky', `$ zk-audit --test-replay --voter="${voter}" --attempts=${replays}`);
+    const replays = Math.min(8, Math.max(2, Number(document.getElementById('p-replays')?.value || 4)));
     const nul = latestBallot?.public_inputs?.nullifier_hex || '640b625b62975a75111d12ba04008a520f50917b05f9f09129d9498306d8ee37';
-    push('t-dim', `[PROOF] Deterministic Poseidon2 Nullifier: ${nul.slice(0, 26)}…`);
+
+    f('t-sky', `[TX ${txHash}] Traces for ZkVoting::testSignatureReplay("${voter}")`);
+    f('t-dim', `├─ [ZK-WITNESS] Poseidon2 Nullifier: 0x${nul.slice(0, 22)}…`);
 
     if (!isPatched) {
       for (let i = 1; i <= replays; i++) {
-        push('t-err', `[TX #${i}] castVote(nullifier, choice=1, validProof) → ACCEPTED! Toplam Oy: ${i} (Aynı kanıt tekrarlandı!)`);
+        f('t-err', `├─ [51200] Attacker::castVote(nullifier=0x${nul.slice(0, 10)}…, choice=1) [Attempt #${i}]`);
+        f('t-dim', `│  └─ [STATE] verifyStark()=true | spentNullifiers=UNCHECKED | votes[1]: ${i - 1} → ${i}`);
       }
-      push('t-err', `[EXPLOIT SUCCEEDED ✕] Tek seçmen aynı ZK kanıtını ${replays} kez göndererek oylamayı manipüle etti!`);
-      setStateTiles('REPLAYED ✕', '#fb7185', `${replays} Oy (Sahte)`, '#fb7185', `+${replays - 1} Sahte`, '#fb7185');
-      logConsole('EXPLOIT', 'red', '02. Double-Vote Replay Replicated', `Single proof accepted ${replays}x without nullifier lock.`);
-    } else {
-      push('t-ok', `[TX #1] İlk oy kabul edildi → spentNullifiers[${nul.slice(0, 12)}…] = true`);
-      push('t-sky', `[TX #2] Canlı /api/zk doğrulayıcıya aynı nullifier ile replay gönderiliyor…`);
-      term.innerHTML = lines.join('');
+      f('t-err', `└─ ← [Return] EXPLOIT SUCCEEDED (Aynı ZK kanıtı ${replays}x kabul edildi!)`);
 
-      let apiReason = 'REJECTED: Double-vote / Nullifier already spent';
+      if (!(await streamTraceLines(term, frames, runId))) return;
+      setStateTiles('REPLAYED ✕', '#fb7185', `${replays} Oy (Sahte)`, '#fb7185', `+${replays - 1} Sahte`, '#fb7185');
+      showRootCauseBox('vuln', '🔍 Kök Neden Analizi (Root Cause · Replay)', 'EXPLOIT BAŞARILI', ROOT_CAUSE.replay.vuln);
+      logConsole('EXPLOIT', 'red', '02. Double-Vote Replay Replicated', `Same nullifier accepted ${replays}x.`);
+    } else {
+      let apiReason = 'REJECTED: Double-vote / Nullifier already spent in this election';
       let ms = '0.5';
       if (latestBallot) {
         try {
@@ -423,45 +528,67 @@ async function runActiveScenarioExploit() {
           ms = v.verify_time_ms;
         } catch {}
       }
-      push('t-ok', `[LIVE /api/zk (${ms} ms)] ${apiReason} ✓`);
-      push('t-ok', `[PATCH VERIFIED ✓] Kalan ${replays - 1} tekrar denemesinin tamamı deterministik olarak reddedildi.`);
-      setStateTiles('BLOCKED ✓', 'var(--green)', '1 Oy (Geçerli)', 'var(--green)', '0 Sahte', 'var(--green)');
+
+      f('t-ok', `├─ [64800] PatchedZkVoting::castVote(0x${nul.slice(0, 10)}…, choice=1) [Attempt #1]`);
+      f('t-dim', `│  └─ [STATE] spentNullifiers[0x${nul.slice(0, 10)}…]: false → true | votes[1]: 0 → 1`);
+      f('t-amber', `├─ [24100] Attacker::castVote(0x${nul.slice(0, 10)}…, choice=1) [Replay #2]`);
+      f('t-ok', `│  ├─ [LIVE /api/zk · ${ms} ms] ${apiReason}`);
+      f('t-ok', `│  └─ ← [Revert] Nullifier already spent`);
+      f('t-ok', `└─ ← [Stop] Kalan ${replays - 1} replay denemesi engellendi ✓`);
+
+      if (!(await streamTraceLines(term, frames, runId))) return;
+      setStateTiles('REVERTED ✓', 'var(--green)', '1 Oy (Geçerli)', 'var(--green)', '0 Sahte', 'var(--green)');
       markCompleted('double');
-      logConsole('PATCHED ✓', 'green', `02. Nullifier Replay Blocked (${ms} ms)`, apiReason);
+      renderScenarioTabBadges();
+      showRootCauseBox('done', '🏆 Senaryo Tamamlandı — Canlı /api/zk Doğrulandı', '✓ ROZET KAZANILDI', ROOT_CAUSE.replay.fix);
+      logConsole('PATCHED ✓', 'green', `02. Replay Blocked via /api/zk (${ms} ms)`, apiReason);
     }
   }
 
   // 3. ACCESS CONTROL & PRIVILEGE ESCALATION
   else if (activeScenarioId === 'access') {
     const caller = document.getElementById('p-caller')?.value || '0xAttacker_dEaD...bEeF';
+    const shortCaller = caller.split(' ')[0];
     const fn = document.getElementById('p-fn')?.value || 'initialize(0xAttacker)';
     const isAttacker = caller.includes('Attacker');
 
-    push('t-sky', `$ evm-sim --caller="${caller}" --call="${fn}"`);
-    push('t-dim', `[STATE] Başlangıç Owner: 0xAdmin_0001...7777 | Kilitli Birim: 5000`);
+    f('t-sky', `[TX ${txHash}] Traces for AccessControlTest::testEscalation()`);
+    f('t-dim', `├─ [STATE] Initial owner = 0xAdmin_0001...7777 | lockedUnits = 5000`);
 
     if (!isPatched) {
       if (fn.includes('initialize')) {
-        push('t-err', `[CALL] initialize(${caller.split(' ')[0]}) → initializer kilidi yok! owner = ${caller.split(' ')[0]} olarak değiştirildi!`);
+        f('t-err', `├─ [26400] ${shortCaller} → VulnerableAdminProxy::initialize(${shortCaller})`);
+        f('t-err', `│  └─ [STATE] owner: 0xAdmin_0001...7777 → ${shortCaller} (Yetki ele geçirildi!)`);
       }
-      push('t-err', `[CALL] emergencyWithdraw(${caller.split(' ')[0]}) → onlyOwner kontrolü yok! lockedUnits: 5000 → 0!`);
-      push('t-err', `[EXPLOIT SUCCEEDED ✕] Yetkisiz dış hesap yönetici yetkisini ele geçirdi (Privilege Escalation)!`);
-      setStateTiles('HIJACKED ✕', '#fb7185', caller.slice(0, 12) + '…', '#fb7185', '0 / 5000', '#fb7185');
-      logConsole('EXPLOIT', 'red', '03. Privilege Escalation Replicated', `${caller} hijacked contract via unprotected ${fn}`);
+      f('t-err', `├─ [31150] ${shortCaller} → VulnerableAdminProxy::emergencyWithdraw(${shortCaller})`);
+      f('t-err', `│  └─ [STATE] lockedUnits: 5000 → 0 (onlyOwner kontrolü yok!)`);
+      f('t-err', `└─ ← [Return] EXPLOIT SUCCEEDED (Privilege Escalation tamamlandı)`);
+
+      if (!(await streamTraceLines(term, frames, runId))) return;
+      setStateTiles('HIJACKED ✕', '#fb7185', shortCaller.slice(0, 12) + '…', '#fb7185', '0 / 5000', '#fb7185');
+      showRootCauseBox('vuln', '🔍 Kök Neden Analizi (Root Cause · SWC-105)', 'EXPLOIT BAŞARILI', ROOT_CAUSE.access.vuln);
+      logConsole('EXPLOIT', 'red', '03. Privilege Escalation Replicated', `${shortCaller} hijacked owner & drained state.`);
     } else {
       if (fn.includes('initialize')) {
-        push('t-ok', `[CHECK] require(!initialized) → REVERT("Already initialized") ✓`);
+        f('t-amber', `├─ [23410] ${shortCaller} → PatchedAdminProxy::initialize(${shortCaller})`);
+        f('t-ok', `│  └─ ← [Revert] Already initialized (initialized == true)`);
       }
       if (isAttacker) {
-        push('t-ok', `[CHECK] modifier onlyOwner: msg.sender != 0xAdmin → REVERT("AccessControl: Not owner") ✓`);
-        push('t-ok', `[PATCH VERIFIED ✓] Yetkisiz çağrı engellendi. Owner değişmedi, 5000 birim güvende.`);
-        setStateTiles('BLOCKED ✓', 'var(--green)', '0xAdmin (Sabit)', 'var(--green)', '5000 / 5000', 'var(--green)');
+        f('t-amber', `├─ [22900] ${shortCaller} → PatchedAdminProxy::emergencyWithdraw(${shortCaller})`);
+        f('t-ok', `│  ├─ [MODIFIER] onlyOwner: msg.sender (${shortCaller}) != owner (0xAdmin)`);
+        f('t-ok', `│  └─ ← [Revert] AccessControl: Not owner`);
+        f('t-ok', `└─ ← [Stop] Owner değişmedi, 5000 birim tamamen güvende ✓`);
       } else {
-        push('t-ok', `[CHECK] msg.sender == 0xAdmin doğrulandı (Yetkili yönetici işlemi onaylandı).`);
-        setStateTiles('AUTH OK ✓', 'var(--green)', '0xAdmin', 'var(--green)', 'Authorized', 'var(--green)');
+        f('t-ok', `├─ [28100] ${shortCaller} → PatchedAdminProxy::emergencyWithdraw(${shortCaller})`);
+        f('t-ok', `│  └─ [MODIFIER] onlyOwner PASSED (msg.sender == 0xAdmin) ✓`);
       }
+
+      if (!(await streamTraceLines(term, frames, runId))) return;
+      setStateTiles('REVERTED ✓', 'var(--green)', '0xAdmin (Sabit)', 'var(--green)', '5000 / 5000', 'var(--green)');
       markCompleted('access');
-      logConsole('PATCHED ✓', 'green', '03. Access Control & Initializer Guard Verified', `Unauthorized ${fn} reverted.`);
+      renderScenarioTabBadges();
+      showRootCauseBox('done', '🏆 Senaryo Tamamlandı — Yetki Koruması Doğrulandı', '✓ ROZET KAZANILDI', ROOT_CAUSE.access.fix);
+      logConsole('PATCHED ✓', 'green', '03. Access Control Revert Verified', `Unauthorized ${fn} rejected.`);
     }
   }
 
@@ -477,26 +604,35 @@ async function runActiveScenarioExploit() {
     const vulnReward = vulnShare * pool;
     const lost = exactReward > vulnReward ? exactReward - vulnReward : 0n;
 
-    push('t-sky', `$ math-audit --deposit=${dep} --totalSupply=${sup} --rewardPool=${pool}`);
+    f('t-sky', `[TX ${txHash}] Traces for DeFiMathTest::calculateReward(${dep}, ${sup}, ${pool})`);
 
     if (!isPatched) {
-      push('t-dim', `[STEP 1] share = ${dep} / ${sup} = ${vulnShare} (Solidity tam sayı bölmesi aşağı yuvarlar!)`);
-      push('t-err', `[STEP 2] reward = ${vulnShare} * ${pool} = ${vulnReward} (Olması gereken: ${exactReward})`);
-      push('t-err', `[PRECISION LOSS ✕] Hassasiyet kaybı = ${lost} birim! (${lost > 0n ? 'Kullanıcı ödülü 0’a yuvarlanıp havuzda kaldı / sömürüldü!' : 'Bu girdide kayıp olmadı; deposit < totalSupply dene (örn. 99 / 100).'})`);
+      f('t-amber', `├─ [1240] VulnerableRewardPool::calculateReward(${dep}, ${sup}, ${pool})`);
+      f('t-err', `│  ├─ [DIV] share = ${dep} / ${sup} = ${vulnShare} (Tam sayı aşağı yuvarlandı!)`);
+      f('t-err', `│  ├─ [MUL] reward = ${vulnShare} * ${pool} = ${vulnReward}`);
+      f('t-err', `└─ ← [Return] ${vulnReward} birim (Beklenen: ${exactReward} | Hassasiyet Kaybı: -${lost} birim!)`);
+
+      if (!(await streamTraceLines(term, frames, runId))) return;
       setStateTiles(lost > 0n ? 'LOSS ✕' : 'EDGE', '#fb7185', `${vulnReward} birim`, '#fb7185', `-${lost} kayıp`, '#fb7185');
-      logConsole('EXPLOIT', 'red', '04. Precision Loss Replicated', `(${dep}/${sup})*${pool} truncated to ${vulnReward} (lost ${lost} units).`);
+      showRootCauseBox('vuln', '🔍 Kök Neden Analizi (Root Cause · Precision Loss)', 'YUVALAMA KAYBI', ROOT_CAUSE.precision.vuln);
+      logConsole('EXPLOIT', 'red', '04. Precision Loss Replicated', `(${dep}/${sup})*${pool} = ${vulnReward} (lost ${lost}).`);
     } else {
-      push('t-ok', `[STEP 1] scaledShare = (${dep} * 1e18) / ${sup} = ${(dep * WAD) / sup}`);
-      push('t-ok', `[STEP 2] reward = (scaledShare * ${pool}) / 1e18 = ${exactReward} birim ✓`);
-      push('t-ok', `[PATCH VERIFIED ✓] Önce çarpma + 1e18 WAD ölçekleme ile 0 birim hassasiyet kaybı!`);
+      const scaled = (dep * WAD) / sup;
+      f('t-ok', `├─ [1490] PatchedRewardPool::calculateReward(${dep}, ${sup}, ${pool})`);
+      f('t-ok', `│  ├─ [WAD MUL] scaledShare = (${dep} * 1e18) / ${sup} = ${scaled}`);
+      f('t-ok', `│  ├─ [FINAL] reward = (${scaled} * ${pool}) / 1e18 = ${exactReward}`);
+      f('t-ok', `└─ ← [Return] ${exactReward} birim (0 birim yuvarlama kaybı ✓)`);
+
+      if (!(await streamTraceLines(term, frames, runId))) return;
       setStateTiles('EXACT ✓', 'var(--green)', `${exactReward} birim`, 'var(--green)', '0 kayıp', 'var(--green)');
       markCompleted('precision');
-      logConsole('PATCHED ✓', 'green', '04. WAD Multiply-Before-Divide Verified', `Exact output: ${exactReward} units (0 truncation loss).`);
+      renderScenarioTabBadges();
+      showRootCauseBox('done', '🏆 Senaryo Tamamlandı — WAD Hassasiyeti Doğrulandı', '✓ ROZET KAZANILDI', ROOT_CAUSE.precision.fix);
+      logConsole('PATCHED ✓', 'green', '04. Precision Loss Patched (WAD 1e18)', `Exact output: ${exactReward} units.`);
     }
   }
-
-  term.innerHTML = lines.join('');
 }
 
 // Initialize 4-Scenario Simulator on page load
 setTimeout(() => renderScenarioWorkspace(), 40);
+

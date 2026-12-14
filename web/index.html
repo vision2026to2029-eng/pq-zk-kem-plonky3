@@ -197,10 +197,17 @@
                 </div>
               </div>
 
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:0.06em;">TRANSACTION &amp; CALL STACK TRACE (-vvvv)</span>
+                <span style="font-family:var(--mono);font-size:10px;color:var(--dim);" id="sim-tx-hash">tx: pending</span>
+              </div>
+
               <div class="sim-terminal" id="sim-terminal">
                 <div class="t-dim">// Parametreleri ayarlayıp "Saldırıyı Başlat (Run Exploit)" butonuna bas.</div>
                 <div class="t-dim">// Ardından "Yamayı Uygula (Apply Fix)" ile güvenli kodu etkinleştirip tekrar dene.</div>
               </div>
+
+              <div class="root-cause-box" id="sim-root-cause"></div>
             </div>
           </div>
         </div>
