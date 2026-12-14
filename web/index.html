@@ -54,31 +54,31 @@
       </div>
 
       <div class="side-card">
-        <div class="side-heading">Cryptographic Exploits</div>
+        <div class="side-heading">4 Core Exploit Scenarios</div>
         <div class="side-nav">
-          <button class="side-link" id="nav-chk-double" onclick="navigate('lab');runExploit('double')">
-            <span>01. Nullifier Replay</span><span class="num">BLK 13</span>
+          <button class="side-link" id="nav-chk-reentrancy" onclick="navigate('lab');selectScenario('reentrancy')">
+            <span>01. Reentrancy Attack</span><span class="num">SWC-107</span>
           </button>
-          <button class="side-link" id="nav-chk-kem" onclick="navigate('lab');runExploit('kem')">
-            <span>02. 1-Bit ML-KEM Flip</span><span class="num">BLK 15</span>
+          <button class="side-link" id="nav-chk-double" onclick="navigate('lab');selectScenario('replay')">
+            <span>02. Double Voting / Replay</span><span class="num">ZK BLK13</span>
           </button>
-          <button class="side-link" id="nav-chk-fri" onclick="navigate('lab');runExploit('fri')">
-            <span>03. Forged FRI Proof</span><span class="num">FRI CAP</span>
+          <button class="side-link" id="nav-chk-access" onclick="navigate('lab');selectScenario('access')">
+            <span>03. Access Control</span><span class="num">SWC-105</span>
           </button>
-          <button class="side-link" id="nav-chk-merkle" onclick="navigate('lab');runExploit('merkle')">
-            <span>04. Merkle Root Forgery</span><span class="num">DEPTH 12</span>
+          <button class="side-link" id="nav-chk-precision" onclick="navigate('lab');selectScenario('precision')">
+            <span>04. Precision Loss</span><span class="num">DEFI MATH</span>
           </button>
         </div>
       </div>
 
       <div class="side-card">
-        <div class="side-heading">Solidity Vulnerabilities</div>
+        <div class="side-heading">ZK Proof Tamper Lab</div>
         <div class="side-nav">
-          <button class="side-link" id="nav-chk-reentrancy" onclick="navigate('solidity')">
-            <span>05. Reentrancy (CEI)</span><span class="num">EVM</span>
+          <button class="side-link" id="nav-chk-kem" onclick="navigate('lab');runExploit('kem')">
+            <span>05. 1-Bit ML-KEM Flip</span><span class="num">BLK 15</span>
           </button>
-          <button class="side-link" id="nav-chk-replay" onclick="navigate('solidity')">
-            <span>06. Replay &amp; Access Guard</span><span class="num">EVM</span>
+          <button class="side-link" id="nav-chk-fri" onclick="navigate('lab');runExploit('fri')">
+            <span>06. Forged FRI Opening</span><span class="num">FRI CAP</span>
           </button>
         </div>
       </div>
@@ -116,7 +116,92 @@
           <div class="hero-meta">
             <span class="meta-pill">Verifier: <b>/api/zk (BabyBear p = 2³¹ − 2²⁷ + 1)</b></span>
             <span class="meta-pill">Soundness Suite: <b>13/13 Rust Tests</b></span>
-            <span class="meta-pill">Mode: <b>100% Educational Sandbox</b></span>
+            <span class="meta-pill">Mode: <b>100% Educational Sandbox (No Wallet / No Funds)</b></span>
+          </div>
+        </div>
+
+        <!-- 4-SCENARIO INTERACTIVE SMART CONTRACT EXPLOIT SIMULATOR -->
+        <div class="card" id="interactive-4-scenarios">
+          <div class="card-head" style="margin-bottom:12px;">
+            <div>
+              <div class="card-title">Interactive Smart Contract Vulnerability Simulator (4 Modules)</div>
+              <div class="card-sub">Gerçek cüzdan veya gerçek para kullanmadan 4 temel Web3 açığını kod üzerinde incele, parametre girip saldırıyı başlat ve yamayı test et.</div>
+            </div>
+            <span class="lab-tag red" id="sim-mode-badge">AKTİF: VULNERABLE (ZAFİYETLİ)</span>
+          </div>
+
+          <!-- 4 Scenario Selector Tabs -->
+          <div class="scenario-tabs" id="scenario-tabs">
+            <button class="scenario-tab active" data-sc="reentrancy" onclick="selectScenario('reentrancy')">
+              <span class="st-num">01 · SWC-107</span>
+              <span class="st-name">Reentrancy Attack</span>
+            </button>
+            <button class="scenario-tab" data-sc="replay" onclick="selectScenario('replay')">
+              <span class="st-num">02 · ZK BLK-13</span>
+              <span class="st-name">Double Voting / Replay</span>
+            </button>
+            <button class="scenario-tab" data-sc="access" onclick="selectScenario('access')">
+              <span class="st-num">03 · SWC-105</span>
+              <span class="st-name">Access Control</span>
+            </button>
+            <button class="scenario-tab" data-sc="precision" onclick="selectScenario('precision')">
+              <span class="st-num">04 · DEFI MATH</span>
+              <span class="st-name">Precision Loss</span>
+            </button>
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <div style="font-size:15px;font-weight:700;" id="sim-sc-title">01 / SWC-107 — Reentrancy Attack</div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:2px;" id="sim-sc-sub"></div>
+          </div>
+
+          <!-- Split Pane: Left Code Viewer (Vulnerable / Patched Tabs) | Right Interactive Console -->
+          <div class="sim-split">
+            <!-- LEFT: Solidity Code Panel with Red/Green Highlighted Lines -->
+            <div class="code-viewer">
+              <div class="code-tabs-bar">
+                <div class="code-tab-group">
+                  <button class="code-tab vuln active" id="code-tab-vuln" onclick="switchCodeTab('vuln')">✕ Zafiyetli Akıllı Kontrat Kodu</button>
+                  <button class="code-tab safe" id="code-tab-safe" onclick="switchCodeTab('safe')">✓ Düzeltilmiş Güvenli Kod</button>
+                </div>
+                <span style="font-family:var(--mono);font-size:10.5px;color:var(--dim);">Solidity ^0.8.20</span>
+              </div>
+              <div class="code-lines" id="sim-code-lines"></div>
+            </div>
+
+            <!-- RIGHT: Interactive Parameter & Execution Console -->
+            <div class="sim-console-card">
+              <div style="font-family:var(--mono);font-size:11px;font-weight:600;color:var(--sky);margin-bottom:10px;letter-spacing:0.05em;">
+                INTERACTIVE SIMULATION CONSOLE
+              </div>
+
+              <div class="sim-param-grid" id="sim-params-wrap"></div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-danger" style="flex:1;padding:10px 12px;" onclick="runActiveScenarioExploit()">⚡ Saldırıyı Başlat (Run Exploit)</button>
+                <button class="btn btn-primary" id="btn-apply-fix" style="flex:1;padding:10px 12px;" onclick="toggleScenarioFix()">🛡️ Yamayı Uygula (Apply Fix)</button>
+              </div>
+
+              <div class="sim-state-bar">
+                <div class="state-tile">
+                  <div class="k">DURUM</div>
+                  <div class="v" id="sim-st-1">VULNERABLE</div>
+                </div>
+                <div class="state-tile">
+                  <div class="k">KONTRAT ÇIKTISI</div>
+                  <div class="v" id="sim-st-2">HAZIR</div>
+                </div>
+                <div class="state-tile">
+                  <div class="k">ETKİ / KAYIP</div>
+                  <div class="v" id="sim-st-3">0</div>
+                </div>
+              </div>
+
+              <div class="sim-terminal" id="sim-terminal">
+                <div class="t-dim">// Parametreleri ayarlayıp "Saldırıyı Başlat (Run Exploit)" butonuna bas.</div>
+                <div class="t-dim">// Ardından "Yamayı Uygula (Apply Fix)" ile güvenli kodu etkinleştirip tekrar dene.</div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -457,5 +542,6 @@ cargo run --release -p pq-zk-voting --bin pq-zk-voting -- verify demo_output/ele
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <script src="/app.js"></script>
+  <script src="/scenarios.js"></script>
 </body>
 </html>

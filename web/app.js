@@ -34,7 +34,7 @@ let selectedChoice = 1;
 
 function defaultState() {
   return {
-    completed: { double: false, kem: false, fri: false, merkle: false, reentrancy: false, replay: false },
+    completed: { reentrancy: false, double: false, access: false, precision: false, kem: false, fri: false },
     logs: []
   };
 }
