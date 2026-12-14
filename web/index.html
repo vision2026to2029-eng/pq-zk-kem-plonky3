@@ -3,840 +3,459 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PQ-ZK Treasury — Post-Quantum Governance &amp; tUSD8 on QDay Aevum</title>
-  <meta name="description" content="Post-Quantum Zero-Knowledge Private Governance & Automated tUSD8 Settlement on QDay Aevum Testnet (Chain ID 44005). Plonky3 True ZK-STARK + NIST FIPS 203 ML-KEM-768." />
-  <meta name="theme-color" content="#05070a" />
+  <title>Web3 Security &amp; Smart Contract Exploit Sandbox</title>
+  <meta name="description" content="Open-source interactive Web3 Security & Smart Contract Exploit Sandbox for auditing Solidity vulnerabilities and Post-Quantum Zero-Knowledge circuits (Plonky3 STARK + ML-KEM-768)." />
+  <meta name="theme-color" content="#090c10" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- =====================================================================
-       GATE 0: DEDICATED LOGIN PAGE (Web3 Wallet OR Email + Persistent Memory)
-       ===================================================================== -->
-  <div id="auth-screen" class="auth-screen">
-    <div class="auth-shell">
-      <div class="auth-hero">
-        <div>
-          <div class="auth-eyebrow">● QDAY AEVUM TESTNET (CHAIN 44005) · POST-QUANTUM ZKP</div>
-          <h1>Quantum-Safe <span class="grad">Zero-Knowledge</span> Governance &amp; tUSD8 Treasury.</h1>
-          <p>
-            End-to-end anonymous DAO voting powered by <strong>Plonky3 True ZK-STARKs</strong>
-            (<code>HidingFriPcs</code> + Depth-12 <code>Poseidon2-16</code>) and
-            <strong>NIST FIPS 203 ML-KEM-768</strong> ballot encryption, bridged directly to
-            <strong>QDay Aevum Testnet</strong> via <code>PqZkGrantVault.sol</code>.
-          </p>
+  <!-- TOP DOCS HEADER -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#lab" class="brand" onclick="navigate('lab')">
+        <div class="brand-icon">&gt;_</div>
+        <span>Exploit Sandbox</span>
+        <span class="brand-badge">Open-Source Lab</span>
+      </a>
 
-          <div class="auth-features">
-            <div class="auth-feat">
-              <strong>True Zero-Knowledge STARK</strong>
-              <span>141.58 ms prove · 3.66 ms verify</span>
-            </div>
-            <div class="auth-feat">
-              <strong>ML-KEM-768 Sealed Ballots</strong>
-              <span>1,088 B FIPS 203 + SHA3-256 EtM</span>
-            </div>
-            <div class="auth-feat">
-              <strong>On-Chain tUSD8 Settlement</strong>
-              <span>Chain 44005 · PqZkGrantVault.sol</span>
-            </div>
-            <div class="auth-feat">
-              <strong>Persistent Local Memory</strong>
-              <span>Saves proofs, audits &amp; TX history</span>
-            </div>
-          </div>
-        </div>
+      <nav class="nav-tabs" aria-label="Sandbox Modules">
+        <button class="nav-tab active" data-page="lab" onclick="navigate('lab')">Exploit Lab</button>
+        <button class="nav-tab" data-page="solidity" onclick="navigate('solidity')">Solidity Audits</button>
+        <button class="nav-tab" data-page="prover" onclick="navigate('prover')">ZK Witness Prover</button>
+        <button class="nav-tab" data-page="docs" onclick="navigate('docs')">Docs &amp; Benchmarks</button>
+      </nav>
 
-        <div style="display:flex;gap:10px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--muted);">
-          <span>✓ 13/13 Rust Soundness Tests Pass</span>
-          <span>·</span>
-          <a href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3" target="_blank" style="color:var(--cyan);text-decoration:none;">GitHub Repo ↗</a>
-          <span>·</span>
-          <a href="/artifacts/ballot_01.json" target="_blank" style="color:var(--mint);text-decoration:none;">Raw 83 KB STARK JSON ↗</a>
-        </div>
-      </div>
-
-      <div class="auth-card">
-        <div style="margin-bottom:18px;">
-          <div style="font-size:20px;font-weight:700;letter-spacing:-0.02em;margin-bottom:4px;">Sign in to PQ-ZK Workspace</div>
-          <div style="font-size:13px;color:var(--muted);">Connect your Web3 wallet on QDay Aevum or derive a local ZK identity with email.</div>
-        </div>
-
-        <div class="auth-tabs">
-          <button class="auth-tab active" id="tab-auth-wallet" onclick="switchAuthTab('wallet')">Web3 Wallet</button>
-          <button class="auth-tab" id="tab-auth-email" onclick="switchAuthTab('email')">Email Login</button>
-        </div>
-
-        <!-- Wallet Auth Pane -->
-        <div id="pane-auth-wallet">
-          <div class="stat-tile" style="margin-bottom:14px;">
-            <div class="k">EIP-6963 MULTI-WALLET + /API/SESSION AUTH</div>
-            <div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.5;">
-              Auto-detects <strong>Rabby</strong>, <strong>MetaMask</strong>, <strong>Coinbase</strong> &amp; injected wallets,
-              switches to <strong>QDay Aevum Testnet (0xabe5 / 44005)</strong>, and syncs session memory via <code>/api/session</code>.
-            </div>
-          </div>
-          <button class="btn-mint" style="width:100%;padding:12px;" onclick="openWalletModal(true)">
-            🔌 Connect Wallet (Rabby / MetaMask / Aevum)
-          </button>
-        </div>
-
-        <!-- Email Auth Pane -->
-        <div id="pane-auth-email" class="hidden">
-          <label class="flbl" for="login-email">EMAIL ADDRESS</label>
-          <input class="finput" id="login-email" type="email" placeholder="judge@dorahacks.io" />
-
-          <label class="flbl" for="login-handle">DISPLAY HANDLE (OPTIONAL)</label>
-          <input class="finput" id="login-handle" type="text" placeholder="cryptographer.zk" />
-
-          <button class="btn-mint" style="width:100%;padding:12px;" onclick="loginWithEmail()">
-            ✦ Sign In via /api/session &amp; Enter
-          </button>
-        </div>
-
-        <div id="auth-notice" class="notice"></div>
-
-        <!-- Remembered Wallet & Email Login Memory -->
-        <div id="saved-accounts-wrap" class="hidden" style="margin-top:14px;">
-          <div class="auth-divider">REMEMBERED ACCOUNTS (LOGIN MEMORY)</div>
-          <div id="saved-accounts-list"></div>
-        </div>
-
-        <div class="auth-divider">OR INSTANT JUDGE PREVIEW</div>
-
-        <button class="btn-subtle" style="width:100%;padding:11px;" onclick="loginAsGuest()">
-          Continue as Bounty Judge (Starts Guided Tour) →
-        </button>
-
-        <div style="margin-top:14px;font-size:11.5px;color:var(--dim);text-align:center;font-family:var(--mono);">
-          Synced via <code>/api/session</code> HMAC cookie + browser Memory Vault.
-        </div>
+      <div class="top-links">
+        <a class="btn" href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3" target="_blank">GitHub ↗</a>
+        <a class="btn btn-sky" href="/artifacts/ballot_01.json" target="_blank">Sample Proof JSON ↗</a>
       </div>
     </div>
-  </div>
+  </header>
 
-  <!-- =====================================================================
-       MAIN MULTI-PAGE WORKSPACE (6 Pages + 3-Column Bento + Guided Tour)
-       ===================================================================== -->
-  <div id="app-shell" class="hidden">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <a href="#overview" class="brand" onclick="navigate('overview')">
-          <div class="brand-mark">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-              <path fill="#14f195" d="M256 64L432 164v184L256 448 80 348V164L256 64zm0 44L118 186v140l138 78 138-78V186L256 108zm0 62l78 44v84l-78 44-78-44v-84l78-44z"/>
-            </svg>
-          </div>
-          <span>PQ-ZK Treasury</span>
-          <span class="brand-pill" id="top-net-pill">Aevum 44005</span>
-        </a>
-
-        <!-- 7-Page Navigation -->
-        <nav class="nav-tabs" aria-label="Workspace Pages">
-          <button class="nav-tab active" data-page="overview" onclick="navigate('overview')">Overview</button>
-          <button class="nav-tab" data-page="dex" onclick="navigate('dex')">DEX &amp; Swap <span class="nav-count" style="background:rgba(20,241,149,0.16);color:var(--mint);">JUP</span></button>
-          <button class="nav-tab" data-page="vote" onclick="navigate('vote')">ZK Voting</button>
-          <button class="nav-tab" data-page="vault" onclick="navigate('vault')" id="nav-vault-btn">USDC Vault</button>
-          <button class="nav-tab" data-page="audit" onclick="navigate('audit')">Exploit Lab</button>
-          <button class="nav-tab" data-page="benchmarks" onclick="navigate('benchmarks')">Benchmarks</button>
-          <button class="nav-tab" data-page="memory" onclick="navigate('memory')">Memory <span class="nav-count" id="nav-mem-count">0</span></button>
-        </nav>
-
-        <div class="top-actions">
-          <div class="net-switcher" title="Switch Network (Testnet / Mainnet)">
-            <span class="net-mode-badge testnet" id="net-mode-badge">TESTNET</span>
-            <select class="net-select" id="network-select" onchange="selectNetwork(this.value)" aria-label="Select Network">
-              <optgroup label="Testnet (Free Gas)">
-                <option value="aevum_testnet">QDay Aevum (tUSD8)</option>
-              </optgroup>
-              <optgroup label="Mainnet (Real USDC · Low Fee)">
-                <option value="base_mainnet">Base Mainnet (USDC)</option>
-                <option value="arbitrum_mainnet">Arbitrum One (USDC)</option>
-                <option value="polygon_mainnet">Polygon PoS (USDC)</option>
-              </optgroup>
-            </select>
-          </div>
-          <button class="btn-mint" style="padding:7px 11px;font-size:12px;" onclick="openCreateCampaignModal()" title="Create New ZK-Vault / Ballot Campaign">+ Create ZK-Vault</button>
-          <button class="btn-subtle" onclick="startTour(0)" title="Interactive Guided Tour">✦ Tour</button>
-          <div class="user-chip" id="user-chip">
-            <span class="live-dot"></span>
-            <span id="user-chip-label">guest</span>
-          </div>
-          <button class="btn-violet" id="top-wallet-btn" onclick="openWalletModal(false)">Connect Wallet</button>
-          <button class="btn-subtle" onclick="logoutSession()" title="Sign Out">Sign out</button>
+  <!-- 2-COLUMN DEVELOPER DOCS & LAB SHELL -->
+  <div class="docs-grid">
+    <!-- LEFT SIDEBAR: LAB CURRICULUM & PROGRESS -->
+    <aside class="sidebar">
+      <div class="side-card">
+        <div class="side-heading">Lab Progress</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <strong style="font-size:15px;" id="progress-label">0 / 6 Labs Tested</strong>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--green);" id="progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);">
+          Run exploits and verify patches to complete the interactive audit checklist.
         </div>
       </div>
-    </header>
 
-    <div class="app-grid" id="main-app-grid">
-      <!-- LEFT RAIL: Live DEX Markets & Cryptographic Stack -->
-      <aside class="left-rail">
-        <div class="card">
-          <div class="sec-head">
-            <span class="sec-title">Live DEX Prices</span>
-            <button class="sec-link" onclick="navigate('dex')">Swap ›</button>
-          </div>
-          <div id="rail-live-markets">
-            <div style="font-family:var(--mono);font-size:11px;color:var(--muted);padding:8px 0;">Loading live prices…</div>
+      <div class="side-card">
+        <div class="side-heading">Cryptographic Exploits</div>
+        <div class="side-nav">
+          <button class="side-link" id="nav-chk-double" onclick="navigate('lab');runExploit('double')">
+            <span>01. Nullifier Replay</span><span class="num">BLK 13</span>
+          </button>
+          <button class="side-link" id="nav-chk-kem" onclick="navigate('lab');runExploit('kem')">
+            <span>02. 1-Bit ML-KEM Flip</span><span class="num">BLK 15</span>
+          </button>
+          <button class="side-link" id="nav-chk-fri" onclick="navigate('lab');runExploit('fri')">
+            <span>03. Forged FRI Proof</span><span class="num">FRI CAP</span>
+          </button>
+          <button class="side-link" id="nav-chk-merkle" onclick="navigate('lab');runExploit('merkle')">
+            <span>04. Merkle Root Forgery</span><span class="num">DEPTH 12</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="side-card">
+        <div class="side-heading">Solidity Vulnerabilities</div>
+        <div class="side-nav">
+          <button class="side-link" id="nav-chk-reentrancy" onclick="navigate('solidity')">
+            <span>05. Reentrancy (CEI)</span><span class="num">EVM</span>
+          </button>
+          <button class="side-link" id="nav-chk-replay" onclick="navigate('solidity')">
+            <span>06. Replay &amp; Access Guard</span><span class="num">EVM</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="side-card">
+        <div class="side-heading">Open-Source Artifacts</div>
+        <div class="side-nav">
+          <a class="side-link" href="/artifacts/election_config.json" target="_blank">
+            <span>election_config.json</span><span class="num">↗</span>
+          </a>
+          <a class="side-link" href="/artifacts/ballot_01.json" target="_blank">
+            <span>ballot_01.json (83 KB)</span><span class="num">↗</span>
+          </a>
+          <a class="side-link" href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3" target="_blank">
+            <span>Rust Source &amp; Tests</span><span class="num">13/13</span>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN INTERACTIVE LAB STAGE -->
+    <main>
+      <!-- ===================================================================
+           PAGE 1 (HOME): EXPLOIT LAB — CRYPTOGRAPHIC & PROOF TAMPER SANDBOX
+           =================================================================== -->
+      <section class="page-view active" id="page-lab">
+        <div class="hero-box">
+          <div class="eyebrow">● EDUCATIONAL SECURITY LAB · ZERO FINANCIAL RISK</div>
+          <h1>Web3 Security &amp; Smart Contract Exploit Sandbox</h1>
+          <p>
+            An open-source interactive environment for Web3 developers and security researchers.
+            Simulate real adversarial exploits against a live <code>Poseidon2-BabyBear-16</code> +
+            <code>ML-KEM-768</code> Zero-Knowledge verifier (<code>/api/zk</code>) and inspect vulnerable vs. patched Solidity contracts step-by-step.
+          </p>
+          <div class="hero-meta">
+            <span class="meta-pill">Verifier: <b>/api/zk (BabyBear p = 2³¹ − 2²⁷ + 1)</b></span>
+            <span class="meta-pill">Soundness Suite: <b>13/13 Rust Tests</b></span>
+            <span class="meta-pill">Mode: <b>100% Educational Sandbox</b></span>
           </div>
         </div>
 
+        <!-- Step-by-Step Interactive Cryptographic Exploit Modules -->
         <div class="card">
-          <div class="sec-head">
-            <span class="sec-title">Protocol Primitives</span>
-            <button class="sec-link" onclick="navigate('benchmarks')">Specs ›</button>
+          <div class="card-head">
+            <div>
+              <div class="card-title">Step-by-Step Cryptographic Exploit Simulator</div>
+              <div class="card-sub">Select an attack vector below to mutate a real 83 KB Plonky3 STARK + ML-KEM-768 proof and test it live against <code>/api/zk</code>.</div>
+            </div>
+            <button class="btn btn-primary" onclick="runAllExploits()">▶ Run Full Security Suite (4 Attacks)</button>
           </div>
 
-          <div class="asset-row" onclick="navigate('vault')">
-            <div class="asset-left">
-              <div class="asset-ico ico-mint">$</div>
+          <div class="lab-grid">
+            <!-- Attack 1 -->
+            <div class="lab-tile">
               <div>
-                <div class="asset-name">tUSD8 Treasury</div>
-                <div class="asset-sub">QDay Aevum · 44005</div>
-              </div>
-            </div>
-            <div class="asset-right">
-              <div class="asset-val">$1.0000</div>
-              <div class="asset-delta">6 dec</div>
-            </div>
-          </div>
-
-          <div class="asset-row" onclick="navigate('vote')">
-            <div class="asset-left">
-              <div class="asset-ico ico-cyan">ZK</div>
-              <div>
-                <div class="asset-name">Plonky3 STARK</div>
-                <div class="asset-sub">HidingFriPcs · EF4</div>
-              </div>
-            </div>
-            <div class="asset-right">
-              <div class="asset-val">141.6 ms</div>
-              <div class="asset-delta">80.9 KB</div>
-            </div>
-          </div>
-
-          <div class="asset-row" onclick="navigate('benchmarks')">
-            <div class="asset-left">
-              <div class="asset-ico ico-violet">PQ</div>
-              <div>
-                <div class="asset-name">ML-KEM-768</div>
-                <div class="asset-sub">NIST FIPS 203</div>
-              </div>
-            </div>
-            <div class="asset-right">
-              <div class="asset-val">1,088 B</div>
-              <div class="asset-delta">Level-3</div>
-            </div>
-          </div>
-
-          <div class="asset-row" onclick="navigate('audit')">
-            <div class="asset-left">
-              <div class="asset-ico ico-mint">P2</div>
-              <div>
-                <div class="asset-name">Poseidon2-16</div>
-                <div class="asset-sub">Depth-12 Merkle</div>
-              </div>
-            </div>
-            <div class="asset-right">
-              <div class="asset-val">3.66 ms</div>
-              <div class="asset-delta">4,096 max</div>
-            </div>
-          </div>
-
-          <div class="rail-note">
-            Every primitive is audited in Rust (<code>13/13</code> soundness tests pass) with bit-for-bit Edge verification on <code>/api/zk</code>.
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="sec-head">
-            <span class="sec-title">Active Grant Quorum</span>
-            <button class="sec-link" onclick="navigate('vote')">Vote ›</button>
-          </div>
-          <div class="quorum-row">
-            <span><strong>Quest #01</strong> <span style="color:var(--mint);font-family:var(--mono);font-size:11px;">50k tUSD8</span></span>
-            <span id="quorum-pct" style="color:var(--cyan);font-family:var(--mono);font-weight:600;">63%</span>
-          </div>
-          <div class="quorum-bar"><div class="quorum-fill" id="quorum-fill" style="width:63%"></div></div>
-          <div style="display:flex;gap:7px;flex-wrap:wrap;">
-            <a class="btn-subtle" style="font-size:11.5px;padding:6px 10px;" href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3" target="_blank">GitHub ↗</a>
-            <a class="btn-subtle" style="font-size:11.5px;padding:6px 10px;" href="/artifacts/ballot_01.json" target="_blank">83KB Proof ↗</a>
-          </div>
-        </div>
-      </aside>
-
-      <!-- CENTER STAGE: 6 PAGES -->
-      <main class="center-stage">
-        <!-- PAGE 1: OVERVIEW & INTRODUCTION -->
-        <section class="page-view active" id="page-overview">
-          <div class="intro-banner" id="tour-target-overview">
-            <span class="banner-tag">POST-QUANTUM GOVERNANCE PROTOCOL</span>
-            <h2>Zero-Knowledge Voting &amp; Automated tUSD8 Settlement</h2>
-            <p>
-              Voters prove membership in a 4,096-identity Poseidon2 Merkle tree without revealing who they are,
-              seal their choice with NIST FIPS 203 ML-KEM-768, and trigger replay-protected <code>tUSD8</code>
-              treasury disbursements on QDay Aevum Testnet.
-            </p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button class="btn-mint" onclick="startTour(0)">✦ Start Interactive Site Tour (6 Steps)</button>
-              <button class="btn-violet" onclick="navigate('vote')">Cast Anonymous Ballot →</button>
-              <button class="btn-subtle" onclick="navigate('vault')">Open tUSD8 Vault</button>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="step-card-title">Bounty Verification Walkthrough</div>
-            <div class="step-card-sub">Complete all 4 verifiable steps — your progress &amp; proofs are persisted automatically in Memory.</div>
-
-            <div class="step-item">
-              <div class="step-item-left">
-                <span class="check-circle" id="chk-auth"></span>
-                <span>1. Sign in via Web3 Wallet (Aevum 44005) or Email ZK Identity</span>
-              </div>
-              <button class="btn-subtle" onclick="openWalletModal(false)">Wallet</button>
-            </div>
-
-            <div class="step-item">
-              <div class="step-item-left">
-                <span class="check-circle" id="chk-vote"></span>
-                <span>2. Generate a Plonky3 True ZK-STARK + ML-KEM-768 Ballot</span>
-              </div>
-              <button class="btn-violet" onclick="navigate('vote')">Prove</button>
-            </div>
-
-            <div class="step-item">
-              <div class="step-item-left">
-                <span class="check-circle" id="chk-audit"></span>
-                <span>3. Run Live Cryptographic Exploit Verification in Exploit Lab</span>
-              </div>
-              <button class="btn-violet" onclick="navigate('audit')">Audit</button>
-            </div>
-
-            <div class="step-item">
-              <div class="step-item-left">
-                <span class="check-circle" id="chk-payout"></span>
-                <span>4. Execute On-Chain tUSD8 Settlement on QDay Aevum (44005)</span>
-              </div>
-              <button class="btn-mint" onclick="navigate('vault')">Settle</button>
-            </div>
-          </div>
-
-          <div id="overview-feed"></div>
-        </section>
-
-        <!-- PAGE 1B: LIGHTWEIGHT OFFICIAL DEXSCREENER CHART + JUPITER SWAP TERMINAL -->
-        <section class="page-view" id="page-dex">
-          <!-- Quick Market Presets -->
-          <div class="ex-market-strip" id="dex-preset-bar"></div>
-
-          <!-- Search Any Token via DexScreener Public API -->
-          <div class="card" style="padding:12px 14px;margin-bottom:12px;">
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <input class="finput" id="dex-search-input" type="text" placeholder="Search any token on Solana / Base / Arbitrum / Polygon (e.g. cbBTC, SOL, PEPE, WIF, JUP)…" style="margin-bottom:0;flex:1;min-width:220px;" onkeydown="if(event.key==='Enter') searchDexPools()" />
-              <button class="btn-mint" style="white-space:nowrap;" onclick="searchDexPools()">🔍 Search DexScreener</button>
-              <a class="btn-subtle" id="dex-open-external" href="https://dexscreener.com/solana/CeaZcxBNLpJWtxzt58qQmfMBtJY8pQLvursXTJYGQpbN" target="_blank" style="white-space:nowrap;text-decoration:none;">Open DexScreener ↗</a>
-            </div>
-            <div id="dex-search-results" class="hidden" style="margin-top:10px;"></div>
-          </div>
-
-          <!-- 2-Column Lightweight Grid: Official DexScreener Iframe + Official Jupiter Swap Terminal -->
-          <div class="dex-grid">
-            <div class="ex-chart-card">
-              <div class="ex-toolbar">
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span class="live-dot"></span>
-                  <strong style="font-size:13px;" id="dex-active-pair-lbl">cbBTC / SOL (ORCA · SOL)</strong>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <span class="lab-tag red">EXPLOIT 01 · BLOCK 13</span>
+                  <span style="font-family:var(--mono);font-size:10.5px;color:var(--dim);">Replay Vector</span>
                 </div>
-                <span class="ex-pill verified">Official DexScreener Embed</span>
+                <div style="font-weight:700;font-size:14.5px;margin-bottom:4px;">Double-Spend / Nullifier Replay</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+                  Resubmits a valid proof whose deterministic <code>Poseidon2(sk || election_id)</code> nullifier is already recorded in the spent set.
+                </div>
+                <div class="lab-steps">
+                  1. Load verified Rust proof (ballot_01.json)<br/>
+                  2. Register nullifier_hex in seen_nullifiers[]<br/>
+                  3. POST /api/zk → Expect deterministic REJECT
+                </div>
               </div>
-              <iframe
-                id="dex-chart-iframe"
-                title="DexScreener Live Chart"
-                style="width:100%;height:560px;border:0;display:block;background:#070a0f;"
-                loading="lazy"
-                allow="clipboard-write"
-              ></iframe>
+              <button class="btn btn-danger" onclick="runExploit('double')">⚡ Execute Replay Exploit</button>
             </div>
 
-            <div class="card" style="padding:12px;margin-bottom:0;">
-              <div class="sec-head" style="margin-bottom:10px;">
-                <span class="sec-title">Jupiter Swap Terminal</span>
-                <a class="sec-link" href="https://jup.ag/swap/USDC-cbBTC" target="_blank" style="text-decoration:none;">jup.ag ↗</a>
-              </div>
-              <div id="jupiter-terminal-box" style="min-height:520px;border-radius:12px;overflow:hidden;background:#090d14;"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- PAGE 2: ZK VOTING PROVER -->
-        <section class="page-view" id="page-vote">
-          <div class="card" id="tour-target-vote">
-            <div class="sec-head">
+            <!-- Attack 2 -->
+            <div class="lab-tile">
               <div>
-                <div class="step-card-title">Plonky3 True ZK-STARK + ML-KEM-768 Ballot Prover</div>
-                <div class="step-card-sub" style="margin-bottom:0;">512×85 BabyBear AIR · Max Degree 3 · 41 Public Values · Depth-12 Merkle</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <span class="lab-tag red">EXPLOIT 02 · BLOCK 15</span>
+                  <span style="font-family:var(--mono);font-size:10.5px;color:var(--dim);">Malleability Vector</span>
+                </div>
+                <div style="font-weight:700;font-size:14.5px;margin-bottom:4px;">1-Bit ML-KEM Ciphertext Tamper</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+                  Flips a single bit (<code>XOR 0x01</code>) in the encrypted payload while leaving the STARK proof untouched to test commitment binding.
+                </div>
+                <div class="lab-steps">
+                  1. Mutate encrypted_payload_hex[0] ^= 0x01<br/>
+                  2. Keep original zk_stark_proof intact<br/>
+                  3. POST /api/zk → Expect SHA3-256 hash mismatch
+                </div>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn-mint" style="padding:7px 12px;font-size:12px;" onclick="openCreateCampaignModal()">+ Create New ZK-Vault / Ballot</button>
-                <a class="btn-subtle" href="/artifacts/election_config.json" target="_blank">Config JSON ↗</a>
-              </div>
+              <button class="btn btn-danger" onclick="runExploit('kem')">⚡ Execute 1-Bit Tamper</button>
             </div>
 
-            <label class="flbl" for="campaign-switcher">ACTIVE ZK-VAULT / BALLOT CAMPAIGN</label>
-            <select class="fselect" id="campaign-switcher" onchange="switchCampaign(this.value)"></select>
-
-            <div class="hash-strip" style="margin-bottom:14px;">
-              DEPTH-12 POSEIDON2 MERKLE ROOT: <b id="active-merkle-root-lbl">2a700471334a123e5c8d7a240a19384406659ef95cd8412f3dec010e315123c0</b>
-            </div>
-
-            <label class="flbl" for="voter-select">ELIGIBLE VOTER IDENTITY (PRIVATE WITNESS — NEVER LEAVES CLIENT)</label>
-            <select class="fselect" id="voter-select"></select>
-
-            <label class="flbl">SECRET BALLOT CHOICE (0 ≤ VOTE ≤ 3 SLACK BIT-DECOMPOSITION PROVEN)</label>
-            <div class="choices-grid" id="choices-grid"></div>
-
-            <div class="pipeline" id="vote-pipeline">
-              <div class="pipe-node" data-p="0">BLK_00<br/>LEAF</div>
-              <div class="pipe-node" data-p="1">BLK_01..12<br/>MERKLE</div>
-              <div class="pipe-node" data-p="2">BLK_13<br/>NULLIFIER</div>
-              <div class="pipe-node" data-p="3">BLK_14<br/>SLACK</div>
-              <div class="pipe-node" data-p="4">BLK_15<br/>KEM_BIND</div>
-              <div class="pipe-node" data-p="5">FRI_28Q<br/>ZK_SEAL</div>
-            </div>
-
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button class="btn-mint" id="btn-cast-vote" onclick="castZkBallot()">⚡ Generate ZK-STARK Ballot</button>
-              <button class="btn-subtle" onclick="navigate('audit')">Verify in Exploit Lab ›</button>
-              <button class="btn-subtle" onclick="copyLatestBallot(this)">Copy Ballot JSON</button>
-            </div>
-
-            <div id="vote-notice" class="notice"></div>
-          </div>
-
-          <div class="card">
-            <div class="sec-head">
-              <span class="sec-title">Live ML-KEM-768 Decrypted &amp; Commitment-Audited Tally</span>
-              <span style="font-family:var(--mono);font-size:11px;color:var(--mint);">Commitment Binding ✓</span>
-            </div>
-            <div id="tally-container"></div>
-          </div>
-        </section>
-
-        <!-- PAGE 3: MULTI-NETWORK USDC / tUSD8 VAULT (TESTNET + MAINNET) -->
-        <section class="page-view" id="page-vault">
-          <div class="card" id="tour-target-vault">
-            <div class="sec-head">
+            <!-- Attack 3 -->
+            <div class="lab-tile">
               <div>
-                <div class="step-card-title" id="vault-title">QDay Aevum Testnet — tUSD8 Grant Settlement</div>
-                <div class="step-card-sub" id="vault-subtitle" style="margin-bottom:0;">Chain ID 44005 (0xabe5) · RPC: https://rpc-test.qday.info · Token: tUSD8 (6 decimals)</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <span class="lab-tag red">EXPLOIT 03 · FRI CAP</span>
+                  <span style="font-family:var(--mono);font-size:10.5px;color:var(--dim);">Soundness Vector</span>
+                </div>
+                <div style="font-weight:700;font-size:14.5px;margin-bottom:4px;">Forged Plonky3 FRI Opening</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+                  Replaces the serialized <code>HidingFriPcs</code> opening bytes with arbitrary forged data (<code>deadbeef...</code>) to test proof integrity.
+                </div>
+                <div class="lab-steps">
+                  1. Overwrite proof_bincode_hex = "deadbeef..."<br/>
+                  2. Keep public inputs &amp; receipt_tag unchanged<br/>
+                  3. POST /api/zk → Expect proof structure REJECT
+                </div>
               </div>
-              <button class="btn-subtle" onclick="copyVaultSol(this)">📄 Copy PqZkGrantVault.sol</button>
+              <button class="btn btn-danger" onclick="runExploit('fri')">⚡ Execute FRI Forgery</button>
             </div>
 
-            <!-- Quick Network Switcher: Testnet / Mainnet (Base, Arbitrum, Polygon) -->
-            <div class="net-pill-row" id="vault-net-pills">
-              <button class="net-chip active" data-net="aevum_testnet" onclick="selectNetwork('aevum_testnet')">🧪 Testnet · QDay Aevum (tUSD8)</button>
-              <button class="net-chip" data-net="base_mainnet" onclick="selectNetwork('base_mainnet')">🔵 Mainnet · Base (Real USDC ~$0.002)</button>
-              <button class="net-chip" data-net="arbitrum_mainnet" onclick="selectNetwork('arbitrum_mainnet')">🔷 Mainnet · Arbitrum One (Real USDC)</button>
-              <button class="net-chip" data-net="polygon_mainnet" onclick="selectNetwork('polygon_mainnet')">🟣 Mainnet · Polygon PoS (Real USDC)</button>
-            </div>
-
-            <div class="grid-2" style="margin-bottom:14px;">
-              <div class="stat-tile">
-                <div class="k">CONNECTED WALLET</div>
-                <div class="v cyan" id="vault-wallet-val">Not connected</div>
-              </div>
-              <div class="stat-tile">
-                <div class="k" id="vault-token-lbl">tUSD8 BALANCE (QDAY AEVUM TESTNET)</div>
-                <div class="v mint" id="vault-tusd8-val">— tUSD8</div>
-              </div>
-              <div class="stat-tile">
-                <div class="k" id="vault-gas-lbl">tQDAY GAS (CHAIN 44005)</div>
-                <div class="v" id="vault-gas-val">— tQDAY</div>
-              </div>
-              <div class="stat-tile">
-                <div class="k">FAKE USDC (fUSDC TEST SANDBOX)</div>
-                <div class="v" style="color:#c4b5fd;" id="vault-fusdc-val">1000.00 fUSDC</div>
-              </div>
-            </div>
-
-            <label class="flbl" for="vault-contract">VAULT CONTRACT ADDRESS (OPTIONAL — click 1-Click Deploy below, or leave blank for direct ERC-20 payout)</label>
-            <input class="finput" id="vault-contract" type="text" placeholder="0x... (Deployed PqZkGrantVault.sol on active network)" />
-
-            <div class="grid-2">
+            <!-- Attack 4 -->
+            <div class="lab-tile">
               <div>
-                <label class="flbl" for="vault-rec">RECIPIENT ADDRESS (0x...)</label>
-                <input class="finput" id="vault-rec" type="text" placeholder="0x... (auto-fills your wallet on connect)" />
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <span class="lab-tag red">EXPLOIT 04 · DEPTH-12</span>
+                  <span style="font-family:var(--mono);font-size:10.5px;color:var(--dim);">Membership Vector</span>
+                </div>
+                <div style="font-weight:700;font-size:14.5px;margin-bottom:4px;">Unregistered Merkle Root Spoof</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+                  Substitutes a rogue <code>merkle_root_hex</code> in public inputs to impersonate an unregistered identity outside the Depth-12 allowlist.
+                </div>
+                <div class="lab-steps">
+                  1. Swap public_inputs.merkle_root_hex<br/>
+                  2. Submit against canonical config root<br/>
+                  3. POST /api/zk → Expect Merkle root mismatch
+                </div>
               </div>
-              <div>
-                <label class="flbl" for="vault-amt" id="vault-amt-lbl">GRANT AMOUNT (tUSD8 / fUSDC)</label>
-                <input class="finput" id="vault-amt" type="text" value="10.00" />
-              </div>
+              <button class="btn btn-danger" onclick="runExploit('merkle')">⚡ Execute Root Spoof</button>
             </div>
-
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-              <button class="btn-violet" onclick="openWalletModal(false)">🔌 Connect Wallet</button>
-              <button class="btn-mint" id="btn-disburse" onclick="disburseTusd8()">⚡ Send Real tUSD8 Payout</button>
-              <button class="btn-subtle" id="btn-deploy-vault" style="border-color:rgba(0,212,255,0.45);color:var(--cyan);" onclick="deployVaultContract()">🚀 1-Click Deploy Vault Contract</button>
-              <button class="btn-subtle" id="btn-test-fusdc" style="border-color:rgba(124,101,240,0.45);color:#dcd6ff;" onclick="sendFakeUsdcTest()">🧪 Test Fake USDC (0-Gas Sign)</button>
-              <button class="btn-subtle" onclick="faucetFakeUsdc()">+1,000 fUSDC Faucet</button>
-              <a class="btn-subtle" id="vault-explorer-link" href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank">Token Explorer ↗</a>
-            </div>
-
-            <div id="vault-notice" class="notice"></div>
           </div>
 
-          <!-- Batch Multi-Recipient Campaign Payout Queue -->
-          <div class="card hidden" id="vault-batch-card">
-            <div class="sec-head">
-              <div>
-                <div class="sec-title">Campaign Batch USDC / tUSD8 Distribution Queue</div>
-                <div style="font-size:12px;color:var(--muted);margin-top:3px;" id="vault-batch-summary"></div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn-mint" style="padding:7px 12px;font-size:12px;" onclick="runBatchPayout(false)">⚡ Run Real Batch Payout</button>
-                <button class="btn-subtle" style="padding:7px 12px;font-size:12px;border-color:rgba(124,101,240,0.45);color:#dcd6ff;" onclick="runBatchPayout(true)">🧪 Batch Fake USDC (0-Gas)</button>
-              </div>
+          <div id="lab-notice" class="notice"></div>
+        </div>
+
+        <!-- Custom Payload Inspector & Verifier -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Interactive Proof JSON Inspector &amp; Live Verifier</div>
+              <div class="card-sub">Manually mutate any field in the Rust-generated <code>ballot_01.json</code> artifact and test live verification latency.</div>
             </div>
-            <div id="vault-batch-list"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn" onclick="resetProofJson()">↺ Reset Valid Artifact</button>
+              <button class="btn btn-primary" onclick="verifyCustomJson()">▶ Verify JSON on /api/zk</button>
+            </div>
+          </div>
+          <textarea class="farea" id="audit-json-input" spellcheck="false"></textarea>
+        </div>
+
+        <!-- Live Audit Execution Console -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Audit Execution Console</div>
+              <div class="card-sub">Structured trace of every exploit simulation, verification result, and latency measurement.</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn" onclick="exportAuditLog()">↓ Export Log JSON</button>
+              <button class="btn" onclick="clearAuditLog()">Clear</button>
+            </div>
+          </div>
+          <div class="console-box" id="audit-console">
+            <div style="color:var(--dim);">// Ready. Click any Exploit module above or verify a custom JSON payload to inspect live traces.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 2: SOLIDITY SMART CONTRACT VULNERABILITY & PATCH SIMULATOR
+           =================================================================== -->
+      <section class="page-view" id="page-solidity">
+        <div class="hero-box">
+          <div class="eyebrow">● EVM SMART CONTRACT SECURITY · INTERACTIVE DIFF LAB</div>
+          <h1>Solidity Vulnerability &amp; Patch Simulator</h1>
+          <p>
+            Compare vulnerable Solidity patterns against production-hardened patches side-by-side.
+            Run simulated EVM call traces directly in the browser to see exactly how each exploit executes and why the patch stops it.
+          </p>
+        </div>
+
+        <!-- Solidity Lab 1: Reentrancy -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Lab 05 — Classic Reentrancy vs. Checks-Effects-Interactions (CEI)</div>
+              <div class="card-sub">External call executed before state mutation allows a malicious <code>receive()</code> fallback to recursively drain state.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-danger" onclick="simSolidity('reentrancy', false)">⚡ Simulate Vulnerable Exploit</button>
+              <button class="btn btn-primary" onclick="simSolidity('reentrancy', true)">✓ Test Patched Contract</button>
+            </div>
           </div>
 
-          <div class="card">
-            <div class="sec-head">
-              <span class="sec-title">PqZkGrantVault.sol (Compiled solc 0.8.28 · Ready for Base / Arbitrum / Polygon / Aevum)</span>
-              <span style="font-family:var(--mono);font-size:11px;color:var(--cyan);" id="vault-ctor-hint">Constructor arg: 0x4565…3483</span>
+          <div class="diff-grid">
+            <div class="code-panel vuln">
+              <div class="code-panel-bar"><span>✕ VULNERABLE (State Updated After Call)</span><span>SWC-107</span></div>
+              <pre class="code-block">function withdraw() external {
+    uint256 bal = balances[msg.sender];
+    require(bal &gt; 0, "Empty");
+
+    // BUG: External call BEFORE zeroing balance!
+    (bool ok, ) = msg.sender.call{value: bal}("");
+    require(ok, "Call failed");
+
+    balances[msg.sender] = 0; // Too late!
+}</pre>
             </div>
-            <pre class="code-block" id="sol-preview"></pre>
+            <div class="code-panel safe">
+              <div class="code-panel-bar"><span>✓ PATCHED (Checks-Effects-Interactions)</span><span>SAFE</span></div>
+              <pre class="code-block">function withdraw() external nonReentrant {
+    uint256 bal = balances[msg.sender];
+    require(bal &gt; 0, "Empty");
+
+    // FIX: Zero balance BEFORE external call
+    balances[msg.sender] = 0;
+
+    (bool ok, ) = msg.sender.call{value: bal}("");
+    require(ok, "Call failed");
+}</pre>
+            </div>
           </div>
-        </section>
+          <div id="sol-notice-reentrancy" class="notice"></div>
+        </div>
 
-        <!-- PAGE 4: EXPLOIT LAB & JSON VERIFIER -->
-        <section class="page-view" id="page-audit">
-          <div class="card" id="tour-target-audit">
-            <div class="step-card-title">Live Adversarial Exploit Lab &amp; Edge Verifier</div>
-            <div class="step-card-sub">Attack the bit-for-bit BabyBear Poseidon2-16 + SHA3-256 verifier running on <code>/api/zk</code>.</div>
-
-            <div class="grid-3" style="margin-bottom:14px;">
-              <div class="stat-tile">
-                <div class="k">EXPLOIT 01 // BLOCK 13</div>
-                <div style="font-size:13px;font-weight:600;margin:4px 0;">Double-Vote Replay</div>
-                <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Replays a spent voter nullifier with a new nonce.</div>
-                <button class="btn-danger" style="width:100%" onclick="runExploit('double')">⚡ Fire Exploit</button>
-              </div>
-              <div class="stat-tile">
-                <div class="k">EXPLOIT 02 // BLOCK 15</div>
-                <div style="font-size:13px;font-weight:600;margin:4px 0;">1-Bit ML-KEM Flip</div>
-                <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">XORs 0x01 in ciphertext while keeping valid STARK.</div>
-                <button class="btn-danger" style="width:100%" onclick="runExploit('kem')">⚡ Fire Exploit</button>
-              </div>
-              <div class="stat-tile">
-                <div class="k">EXPLOIT 03 // FRI CAP</div>
-                <div style="font-size:13px;font-weight:600;margin:4px 0;">Forged FRI Opening</div>
-                <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Corrupts STARK opening proof bytes directly.</div>
-                <button class="btn-danger" style="width:100%" onclick="runExploit('fri')">⚡ Fire Exploit</button>
-              </div>
+        <!-- Solidity Lab 2: Replay & Access Control -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Lab 06 — Replay Protection &amp; Authority Access Control</div>
+              <div class="card-sub">How deterministic nullifier/action IDs (<code>mapping(bytes32 =&gt; bool)</code>) and strict caller checks prevent unauthorized replays.</div>
             </div>
-
-            <div id="audit-notice" class="notice" style="margin-bottom:12px;"></div>
-
-            <div class="sec-head" style="margin-bottom:8px;">
-              <label class="flbl" style="margin:0" for="audit-json-input">BALLOT PROOF JSON (EDIT OR PASTE ANY BALLOT)</label>
-              <button class="btn-mint" style="padding:6px 12px;font-size:12px;" onclick="verifyCustomJson()">✓ Verify JSON on /api/zk</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-danger" onclick="simSolidity('replay', false)">⚡ Simulate Replay Attack</button>
+              <button class="btn btn-primary" onclick="simSolidity('replay', true)">✓ Test Patched Guard</button>
             </div>
-            <textarea class="farea" id="audit-json-input" spellcheck="false"></textarea>
           </div>
-        </section>
 
-        <!-- PAGE 5: BENCHMARKS & 512x85 AIR ARCHITECTURE -->
-        <section class="page-view" id="page-benchmarks">
-          <div class="card" id="tour-target-benchmarks">
-            <div class="step-card-title">512×85 BabyBear AIR Circuit Topology &amp; Benchmarks</div>
-            <div class="step-card-sub">Every constraint degree ≤ 3 across 16 Poseidon2-16 blocks, 28 periodic columns, and 41 public values.</div>
+          <div class="diff-grid">
+            <div class="code-panel vuln">
+              <div class="code-panel-bar"><span>✕ VULNERABLE (No Nonce / Weak tx.origin)</span><span>SWC-115</span></div>
+              <pre class="code-block">function executeAction(bytes32 actionId) external {
+    // BUG 1: tx.origin vulnerable to phishing
+    require(tx.origin == authority, "Denied");
 
-            <div class="air-blocks">
-              <div class="air-blk">
-                <div class="b-id">BLK 00 · R0..31</div>
-                <div class="b-name">Identity Leaf</div>
-                <div class="b-desc">Poseidon2(sk || 1). Secret key locked across all 512 rows.</div>
-              </div>
-              <div class="air-blk">
-                <div class="b-id">BLK 1..12 · R32..415</div>
-                <div class="b-name">Depth-12 Merkle</div>
-                <div class="b-desc">Degree-2 boolean mux verifies membership up to 4,096 voters.</div>
-              </div>
-              <div class="air-blk">
-                <div class="b-id">BLK 13 · R416..447</div>
-                <div class="b-name">Nullifier Lock</div>
-                <div class="b-desc">Deterministic per-election nullifier stops double voting.</div>
-              </div>
-              <div class="air-blk">
-                <div class="b-id">BLK 14 · R448..479</div>
-                <div class="b-name">Slack Range</div>
-                <div class="b-desc">Bit + slack check proves 0 ≤ vote ≤ max_choice + nonce commit.</div>
-              </div>
-              <div class="air-blk">
-                <div class="b-id">BLK 15 · R480..511</div>
-                <div class="b-name">ML-KEM Bind</div>
-                <div class="b-desc">Binds SHA3-256(ct || payload || mac) into STARK transcript.</div>
-              </div>
+    // BUG 2: No replay mapping check!
+    // Same actionId can be executed infinitely
+    _dispatch(actionId);
+}</pre>
             </div>
+            <div class="code-panel safe">
+              <div class="code-panel-bar"><span>✓ PATCHED (msg.sender + Replay Lock)</span><span>SAFE</span></div>
+              <pre class="code-block">mapping(bytes32 =&gt; bool) public executedIds;
 
-            <div style="overflow-x:auto;margin-bottom:16px;">
-              <table class="spec-table">
-                <thead>
-                  <tr>
-                    <th>Protocol Layer (Rust Release)</th>
-                    <th>Trace / Primitive</th>
-                    <th>Prove</th>
-                    <th>Verify</th>
-                    <th>Size</th>
-                    <th>Tests</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Phase 1: RISC Zero ML-KEM-768</td>
-                    <td>FIPS 203 Encap / Decap</td>
-                    <td>58.7 µs</td>
-                    <td>1.24 µs</td>
-                    <td>181 B</td>
-                    <td style="color:var(--mint)">2/2 ✓</td>
-                  </tr>
-                  <tr>
-                    <td>Phase 2: Plonky3 NTT + Module-LWE</td>
-                    <td>256×132 (q = 3329)</td>
-                    <td>21.53 ms</td>
-                    <td>1.62 ms</td>
-                    <td>38.74 KB</td>
-                    <td style="color:var(--mint)">4/4 ✓</td>
-                  </tr>
-                  <tr class="hl">
-                    <td><strong>Phase 3: True ZK Voting + Aevum</strong></td>
-                    <td><strong>512×85 HidingFriPcs</strong></td>
-                    <td><strong>141.58 ms</strong></td>
-                    <td><strong>3.66 ms</strong></td>
-                    <td><strong>80.89 KB</strong></td>
-                    <td style="color:var(--mint)"><strong>7/7 ✓</strong></td>
-                  </tr>
-                </tbody>
-              </table>
+function executeAction(bytes32 actionId) external {
+    require(msg.sender == authority, "Only authority");
+    require(!executedIds[actionId], "Already executed");
+
+    executedIds[actionId] = true; // Replay lock
+    _dispatch(actionId);
+}</pre>
             </div>
+          </div>
+          <div id="sol-notice-replay" class="notice"></div>
+        </div>
+      </section>
 
-            <pre class="code-block"># 1. Reproduce full Quest Secret Voting demo & JSON artifacts
+      <!-- ===================================================================
+           PAGE 3: ZK WITNESS & PROOF GENERATOR (FEED EXPLOIT LAB)
+           =================================================================== -->
+      <section class="page-view" id="page-prover">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Plonky3 True ZK-STARK + ML-KEM-768 Witness Generator</div>
+              <div class="card-sub">Generate a fresh cryptographic witness &amp; sealed proof payload via <code>/api/zk</code>, then send it to the Exploit Lab to test mutations.</div>
+            </div>
+            <button class="btn btn-sky" onclick="navigate('lab')">Open in Exploit Lab ›</button>
+          </div>
+
+          <label class="flbl" for="voter-select">TEST IDENTITY (DEPTH-12 POSEIDON2 MERKLE LEAF)</label>
+          <select class="fselect" id="voter-select"></select>
+
+          <label class="flbl">PRIVATE WITNESS VALUE (0 ≤ CHOICE ≤ 3 SLACK BIT-DECOMPOSITION)</label>
+          <div class="choices-grid" id="choices-grid"></div>
+
+          <div class="pipeline" id="vote-pipeline">
+            <div class="pipe-node" data-p="0">BLK_00<br/>LEAF</div>
+            <div class="pipe-node" data-p="1">BLK_01..12<br/>MERKLE</div>
+            <div class="pipe-node" data-p="2">BLK_13<br/>NULLIFIER</div>
+            <div class="pipe-node" data-p="3">BLK_14<br/>SLACK</div>
+            <div class="pipe-node" data-p="4">BLK_15<br/>KEM_BIND</div>
+            <div class="pipe-node" data-p="5">FRI_28Q<br/>ZK_SEAL</div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="btn-cast-vote" onclick="generateWitnessProof()">▶ Generate Fresh ZK Proof</button>
+            <button class="btn" onclick="copyLatestProof(this)">Copy Proof JSON</button>
+          </div>
+
+          <div id="prover-notice" class="notice"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 4: TECHNICAL DOCS, AIR TOPOLOGY & RUST BENCHMARKS
+           =================================================================== -->
+      <section class="page-view" id="page-docs">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">512×85 BabyBear AIR Circuit Architecture &amp; Soundness Benchmarks</div>
+              <div class="card-sub">All constraints maintain degree ≤ 3 across 16 Poseidon2-16 blocks, 28 periodic columns, and 41 public values.</div>
+            </div>
+          </div>
+
+          <div style="overflow-x:auto;margin-bottom:16px;">
+            <table class="spec-table">
+              <thead>
+                <tr>
+                  <th>Protocol Layer (Rust Release)</th>
+                  <th>Trace / Primitive</th>
+                  <th>Prove</th>
+                  <th>Verify</th>
+                  <th>Proof Size</th>
+                  <th>Soundness Tests</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Phase 1: RISC Zero ML-KEM-768</td>
+                  <td>NIST FIPS 203 Encap / Decap</td>
+                  <td>58.7 µs</td>
+                  <td>1.24 µs</td>
+                  <td>181 B</td>
+                  <td style="color:var(--green)">2/2 PASS</td>
+                </tr>
+                <tr>
+                  <td>Phase 2: Plonky3 NTT + Module-LWE</td>
+                  <td>256×132 (canonical q = 3329)</td>
+                  <td>21.53 ms</td>
+                  <td>1.62 ms</td>
+                  <td>38.74 KB</td>
+                  <td style="color:var(--green)">4/4 PASS</td>
+                </tr>
+                <tr class="hl">
+                  <td><strong>Phase 3: True ZK-STARK Circuit</strong></td>
+                  <td><strong>512×85 HidingFriPcs (EF4)</strong></td>
+                  <td><strong>141.58 ms</strong></td>
+                  <td><strong>3.66 ms</strong></td>
+                  <td><strong>80.89 KB</strong></td>
+                  <td style="color:var(--green)"><strong>7/7 PASS</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="code-panel">
+            <div class="code-panel-bar"><span>Reproducible Rust CLI Verification</span><span>cargo test --workspace</span></div>
+            <pre class="code-block"># 1. Run all 13 cryptographic soundness &amp; adversarial rejection unit tests
+cargo test --workspace
+
+# 2. Generate fresh True ZK-STARK + ML-KEM-768 proof artifacts locally
 cargo run --release -p pq-zk-voting --bin pq-zk-voting -- demo demo_output
 
-# 2. Verify any ballot JSON in ~3.6 ms (CI / GitHub Actions ready)
-cargo run --release -p pq-zk-voting --bin pq-zk-voting -- verify demo_output/election_config.json demo_output/ballot_01.json
-
-# 3. Run all 13 cryptographic soundness unit tests
-cargo test --workspace</pre>
+# 3. Independently verify any proof JSON in ~3.6 ms
+cargo run --release -p pq-zk-voting --bin pq-zk-voting -- verify demo_output/election_config.json demo_output/ballot_01.json</pre>
           </div>
-        </section>
-
-        <!-- PAGE 6: PERSISTENT MEMORY VAULT -->
-        <section class="page-view" id="page-memory">
-          <div class="card" id="tour-target-memory">
-            <div class="sec-head">
-              <div>
-                <div class="step-card-title">Persistent Session Memory Vault</div>
-                <div class="step-card-sub" style="margin-bottom:0;">Automatically stores your authenticated profile, ZK ballots, exploit logs, and QDay Aevum TX proofs across page reloads.</div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn-mint" style="padding:7px 12px;font-size:12px;" onclick="exportMemoryJson()">↓ Export Memory JSON</button>
-                <button class="btn-danger" onclick="clearMemory()">Reset Memory</button>
-              </div>
-            </div>
-
-            <div class="grid-3" style="margin-bottom:14px;">
-              <div class="stat-tile">
-                <div class="k">ACTIVE IDENTITY</div>
-                <div class="v cyan" id="mem-profile-val" style="font-size:13px;word-break:break-all;">—</div>
-              </div>
-              <div class="stat-tile">
-                <div class="k">SAVED EVENTS</div>
-                <div class="v mint" id="mem-total-val">0</div>
-              </div>
-              <div class="stat-tile">
-                <div class="k">ON-CHAIN AEVUM TXs</div>
-                <div class="v" id="mem-tx-val">0</div>
-              </div>
-            </div>
-
-            <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
-              <button class="btn-subtle" onclick="setMemoryFilter('all')">All Events</button>
-              <button class="btn-subtle" onclick="setMemoryFilter('vote')">ZK Ballots</button>
-              <button class="btn-subtle" onclick="setMemoryFilter('tx')">Aevum TXs</button>
-              <button class="btn-subtle" onclick="setMemoryFilter('audit')">Exploits</button>
-            </div>
-
-            <div id="memory-list"></div>
-          </div>
-
-          <div class="card">
-            <div class="sec-head">
-              <div>
-                <div class="sec-title">Saved Wallets &amp; Email Logins (Multi-Account Memory)</div>
-                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Synced with <code>/api/session</code> HMAC cookie + browser storage. Click any profile to switch instantly.</div>
-              </div>
-              <span class="wallet-tag" id="api-sync-badge">API SYNC: READY</span>
-            </div>
-            <div id="memory-accounts-list"></div>
-          </div>
-        </section>
-      </main>
-
-      <!-- RIGHT RAIL: Spectral Progress Ring & Memory Snapshot -->
-      <aside class="right-rail">
-        <div class="card card-spectral">
-          <div class="ring-wrap">
-            <div class="ring" id="progress-ring" style="--pct:25">
-              <div class="ring-inner">
-                <strong id="ring-num">1</strong>
-                <span>/4</span>
-              </div>
-            </div>
-            <div>
-              <div style="font-size:11px;color:var(--muted);font-family:var(--mono);">QDAY AEVUM · 44005</div>
-              <div style="font-size:16.5px;font-weight:700;letter-spacing:-0.02em;">Verification Progress</div>
-            </div>
-          </div>
-
-          <div style="font-size:12px;color:var(--mint);font-weight:600;margin-bottom:4px;">
-            +128-bit Post-Quantum · Zero Trusted Setup
-          </div>
-
-          <div class="rank-box">
-            <div class="rank-lbl">Session Rank</div>
-            <div class="rank-val" id="rank-title">Signed In</div>
-            <div class="rank-bar"><div class="rank-fill" id="rank-fill" style="width:25%"></div></div>
-            <div class="rank-hint" id="rank-hint">Generate a ZK ballot or run an exploit test</div>
-          </div>
-
-          <div class="badge-grid">
-            <div class="mini-pill"><span>✦ True ZK</span><span class="pts">FRI</span></div>
-            <div class="mini-pill"><span>✦ ML-KEM</span><span class="pts">768</span></div>
-            <div class="mini-pill"><span>✦ Merkle</span><span class="pts">2¹²</span></div>
-            <div class="mini-pill"><span>✦ Tests</span><span class="pts">13/13</span></div>
-          </div>
-
-          <button class="btn-subtle" style="width:100%;" onclick="navigate('memory')">
-            Open Persistent Memory (<span id="rail-mem-count">0</span>) ›
-          </button>
         </div>
-
-        <div class="card">
-          <div class="sec-head">
-            <span class="sec-title">Recent Memory</span>
-            <button class="sec-link" onclick="navigate('memory')">All ›</button>
-          </div>
-          <div id="rail-memory-preview" style="font-size:12px;color:var(--muted);"></div>
-        </div>
-      </aside>
-    </div>
+      </section>
+    </main>
   </div>
 
-  <!-- EIP-6963 WALLET SELECTOR MODAL -->
-  <div id="wallet-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeWalletModal()">
-    <div class="modal-card" role="dialog" aria-label="Connect Wallet">
-      <div class="sec-head" style="margin-bottom:10px;">
-        <div>
-          <div style="font-size:17px;font-weight:700;">Connect Wallet</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px;">QDay Aevum Testnet (Chain 44005 / 0xabe5)</div>
-        </div>
-        <button class="sec-link" onclick="closeWalletModal()" style="font-family:var(--mono);font-size:14px;">✕</button>
-      </div>
-
-      <div id="wallet-provider-list" style="margin-bottom:12px;"></div>
-
-      <div class="auth-divider">OR CONNECT BY 0x ADDRESS (WATCH / API SYNC)</div>
-      <div style="display:flex;gap:8px;">
-        <input class="finput" id="manual-wallet-input" type="text" placeholder="0x... (QDay Aevum address)" style="margin-bottom:0;" />
-        <button class="btn-subtle" onclick="connectWatchAddress()" style="white-space:nowrap;">Connect</button>
-      </div>
-      <div id="wallet-modal-notice" class="notice"></div>
-    </div>
-  </div>
-
-  <!-- CREATE NEW ZK-VAULT / BALLOT CAMPAIGN MODAL -->
-  <div id="create-campaign-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeCreateCampaignModal()">
-    <div class="modal-card" style="max-width:560px;max-height:90vh;overflow-y:auto;" role="dialog" aria-label="Create New ZK-Vault Campaign">
-      <div class="sec-head" style="margin-bottom:10px;">
-        <div>
-          <div style="font-size:17.5px;font-weight:700;">Create New ZK-Vault / Ballot Campaign</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px;">Upload your Merkle voter/payroll list, bind your Treasury Vault, and launch private voting + batch USDC payouts in seconds.</div>
-        </div>
-        <button class="sec-link" onclick="closeCreateCampaignModal()" style="font-family:var(--mono);font-size:14px;">✕</button>
-      </div>
-
-      <label class="flbl" for="camp-title">CAMPAIGN / BALLOT TITLE</label>
-      <input class="finput" id="camp-title" type="text" value="Q1 Core Contributors Secret Vote & USDC Payroll" />
-
-      <label class="flbl" for="camp-options">SECRET BALLOT OPTIONS (2–4 OPTIONS, ONE PER LINE)</label>
-      <textarea class="farea" id="camp-options" style="min-height:76px;margin-bottom:12px;">Approve &amp; Distribute Batch USDC
-Request Milestone Revision
-Abstain</textarea>
-
-      <div class="sec-head" style="margin-bottom:6px;">
-        <label class="flbl" style="margin:0;" for="camp-voters">MERKLE ALLOWLIST &amp; PAYOUTS (ALIAS/0xADDRESS, AMOUNT_USDC)</label>
-        <label class="btn-subtle" style="padding:4px 9px;font-size:11px;cursor:pointer;">
-          📄 Upload .CSV / .TXT
-          <input type="file" accept=".csv,.txt" style="display:none;" onchange="handleCsvUpload(this)" />
-        </label>
-      </div>
-      <textarea class="farea" id="camp-voters" style="min-height:98px;margin-bottom:8px;" oninput="updateCampaignFeePreview()">alice.eth, 0x71C7656EC7ab88b098defB751B7401B5f6d8976F, 250.00
-bob.dev, 0x2546BcD3c84621e976D8185a91A922aE77ECEc30, 150.00
-carol.zk, 0xbDA5747bFD65F08deb54cb465eB87D40e51B197E, 100.00</textarea>
-
-      <div class="hash-strip" id="camp-fee-preview" style="margin-bottom:12px;font-size:11px;"></div>
-
-      <div class="grid-2">
-        <div>
-          <label class="flbl" for="camp-network">TREASURY NETWORK</label>
-          <select class="fselect" id="camp-network" style="margin-bottom:10px;">
-            <option value="base_mainnet">🔵 Base Mainnet (Real USDC)</option>
-            <option value="arbitrum_mainnet">🔷 Arbitrum One (Real USDC)</option>
-            <option value="polygon_mainnet">🟣 Polygon PoS (Real USDC)</option>
-            <option value="aevum_testnet">🧪 QDay Aevum Testnet (tUSD8)</option>
-          </select>
-        </div>
-        <div>
-          <label class="flbl" for="camp-vault-addr">TREASURY VAULT (OPTIONAL 0x…)</label>
-          <input class="finput" id="camp-vault-addr" type="text" placeholder="0x... (optional PqZkGrantVault)" style="margin-bottom:10px;" />
-        </div>
-      </div>
-
-      <button class="btn-mint" id="btn-submit-campaign" style="width:100%;padding:12px;font-size:13.5px;" onclick="submitCreateCampaign()">
-        🌳 Compute Depth-12 Poseidon2 Merkle Root &amp; Launch Campaign
-      </button>
-
-      <div id="camp-modal-notice" class="notice"></div>
-    </div>
-  </div>
-
-  <!-- GLOBAL FLOATING TOAST NOTIFICATIONS -->
+  <!-- FLOATING TOAST NOTIFICATIONS -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <!-- INTERACTIVE GUIDED TOUR FLOATING DOCK -->
-  <div id="tour-dock" class="tour-dock hidden" role="dialog" aria-label="Guided Site Tour">
-    <div class="tour-top">
-      <span id="tour-step-lbl">TOUR // STEP 1 OF 6</span>
-      <button class="sec-link" onclick="endTour()" style="font-family:var(--mono);">✕ Close</button>
-    </div>
-    <div class="tour-title" id="tour-title"></div>
-    <div class="tour-body" id="tour-body"></div>
-    <div class="tour-footer">
-      <div class="tour-dots" id="tour-dots"></div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-subtle" style="padding:6px 11px;font-size:12px;" id="tour-prev" onclick="stepTour(-1)">← Back</button>
-        <button class="btn-mint" style="padding:6px 13px;font-size:12px;" id="tour-next" onclick="stepTour(1)">Next →</button>
-      </div>
-    </div>
-  </div>
-
   <script src="/app.js"></script>
-  <script src="/dex.js"></script>
-  <script src="/campaign.js"></script>
 </body>
 </html>
