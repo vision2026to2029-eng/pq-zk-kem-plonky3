@@ -23,14 +23,14 @@
 
       <nav class="nav-tabs" aria-label="Sandbox Modules">
         <button class="nav-tab active" data-page="lab" onclick="navigate('lab')">Exploit Lab</button>
-        <button class="nav-tab" data-page="solidity" onclick="navigate('solidity')">Solidity Audits</button>
-        <button class="nav-tab" data-page="prover" onclick="navigate('prover')">ZK Witness Prover</button>
+        <button class="nav-tab" data-page="checklist" onclick="navigate('checklist')">Security Checklist</button>
+        <button class="nav-tab" data-page="prover" onclick="navigate('prover')">ZK Prover</button>
         <button class="nav-tab" data-page="docs" onclick="navigate('docs')">Docs &amp; Benchmarks</button>
       </nav>
 
       <div class="top-links">
-        <a class="btn" href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3" target="_blank">GitHub ↗</a>
-        <a class="btn btn-sky" href="/artifacts/ballot_01.json" target="_blank">Sample Proof JSON ↗</a>
+        <button class="btn btn-primary" onclick="openContributeModal()">+ Contribute (Yeni Senaryo Ekle)</button>
+        <a class="btn btn-sky" href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3" target="_blank">GitHub Repo ↗</a>
       </div>
     </div>
   </header>
@@ -542,7 +542,124 @@ cargo run --release -p pq-zk-voting --bin pq-zk-voting -- verify demo_output/ele
           </div>
         </div>
       </section>
+
+      <!-- ===================================================================
+           PAGE 5: AUDITOR SECURITY CHECKLIST (DENETÇİ KONTROL LİSTESİ)
+           =================================================================== -->
+      <section class="page-view" id="page-checklist">
+        <div class="hero-box">
+          <div class="eyebrow">● PRE-DEPLOYMENT AUDIT STANDARD · OPEN-SOURCE MIT</div>
+          <h1>Smart Contract Security Checklist (Denetçi Kontrol Listesi)</h1>
+          <p>
+            Akıllı kontratları ve ZK devrelerini yayına almadan önce kontrol edilmesi gereken 12 kritik güvenlik maddesi.
+            İşaretlediğin tüm maddeler tarayıcıda saklanır ve tek tıkla JSON denetim raporu olarak dışa aktarılabilir.
+          </p>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <strong style="font-family:var(--mono);font-size:13px;color:var(--green);" id="checklist-score">0 / 12 Verified (0%)</strong>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-primary" onclick="exportChecklistReport()">↓ Export Audit Report JSON</button>
+              <button class="btn" onclick="resetSecurityChecklist()">↺ Reset Checklist</button>
+            </div>
+          </div>
+          <div class="progress-track" style="margin-top:10px;">
+            <div class="progress-fill" id="checklist-bar" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div id="checklist-container"></div>
+      </section>
     </main>
+  </div>
+
+  <!-- CONTRIBUTE NEW SCENARIO MODAL (JSON OR SOLIDITY) -->
+  <div id="contribute-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeContributeModal()">
+    <div class="modal-card" role="dialog" aria-label="Contribute New Vulnerability Scenario">
+      <div class="card-head" style="margin-bottom:10px;">
+        <div>
+          <div class="card-title">Contribute — Yeni Zafiyet Senaryosu Ekle</div>
+          <div class="card-sub">Kendi Solidity veya JSON senaryonu anında sandbox'ta test et, JSON olarak indirip <code>web/scenarios/registry.json</code> dosyasına PR aç!</div>
+        </div>
+        <button class="btn" style="padding:4px 9px;" onclick="closeContributeModal()">✕</button>
+      </div>
+
+      <div class="code-tab-group" style="margin-bottom:12px;">
+        <button class="code-tab safe active" id="ctab-form" onclick="switchContribTab('form')">Solidity Form Builder</button>
+        <button class="code-tab safe" id="ctab-json" onclick="switchContribTab('json')">Raw JSON Import</button>
+        <a class="btn" style="padding:5px 10px;font-size:11px;" href="/scenarios/template.json" target="_blank">template.json ↗</a>
+      </div>
+
+      <!-- TAB A: SOLIDITY FORM BUILDER -->
+      <div id="cpane-form">
+        <div class="sim-param-grid">
+          <div>
+            <label class="flbl" for="c-title">SENARYO BAŞLIĞI</label>
+            <input class="finput" id="c-title" type="text" value="tx.origin Authentication Phishing" />
+          </div>
+          <div>
+            <label class="flbl" for="c-num">KATEGORİ / SWC KODU</label>
+            <input class="finput" id="c-num" type="text" value="05 · SWC-115" />
+          </div>
+        </div>
+
+        <label class="flbl" for="c-revert">BEKLENEN REVERT MESAJI (YAMALI KONTRAT)</label>
+        <input class="finput" id="c-revert" type="text" value="AuthError: msg.sender != owner" style="margin-bottom:10px;" />
+
+        <label class="flbl" for="c-vuln-code">ZAFİYETLİ SOLIDITY KODU (KIRMIZI VURGU İÇİN SATIR SONUNA // ! EKLE)</label>
+        <textarea class="farea" id="c-vuln-code" style="min-height:95px;">contract VulnerableWallet {
+    address public owner;
+    function transferAll(address to) external {
+        // ! ZAFİYET: tx.origin ara kontrat saldırısına açıktır
+        require(tx.origin == owner, "Not owner"); // !
+    }
+}</textarea>
+
+        <label class="flbl" for="c-safe-code">DÜZELTİLMİŞ GÜVENLİ KOD (YEŞİL VURGU İÇİN SATIR SONUNA // + EKLE)</label>
+        <textarea class="farea" id="c-safe-code" style="min-height:95px;">contract PatchedWallet {
+    address public owner;
+    function transferAll(address to) external {
+        // + GÜVENLİ: Doğrudan çağıran msg.sender doğrulanır
+        require(msg.sender == owner, "AuthError: msg.sender != owner"); // +
+    }
+}</textarea>
+
+        <div class="sim-param-grid">
+          <div>
+            <label class="flbl" for="c-root-vuln">KÖK NEDEN ANALİZİ (ZAFİYETLİ)</label>
+            <input class="finput" id="c-root-vuln" type="text" value="tx.origin orijinal EOA adresini kontrol ettiği için ara kontrat çağrısı yetkiyi aşar." />
+          </div>
+          <div>
+            <label class="flbl" for="c-root-fix">YAMA AÇIKLAMASI (GÜVENLİ)</label>
+            <input class="finput" id="c-root-fix" type="text" value="msg.sender kontrolü ara zararlı kontrat çağrısını anında REVERT ile durdurdu." />
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button class="btn btn-primary" style="flex:1;" onclick="previewContributedScenario(false)">▶ Sandbox'ta Canlı Test Et</button>
+          <button class="btn btn-sky" onclick="downloadContributedJson()">↓ JSON İndir (PR için)</button>
+          <a class="btn" href="https://github.com/vision2026to2029-eng/pq-zk-kem-plonky3/blob/main/web/scenarios/registry.json" target="_blank">GitHub Registry ↗</a>
+        </div>
+      </div>
+
+      <!-- TAB B: RAW JSON IMPORT -->
+      <div id="cpane-json" class="hidden">
+        <label class="flbl" for="c-raw-json">MODÜLER SENARYO JSON (web/scenarios/template.json FORMATI)</label>
+        <textarea class="farea" id="c-raw-json" style="min-height:210px;">{
+  "id": "tx-origin-phishing",
+  "num": "05 · SWC-115",
+  "shortName": "tx.origin Phishing",
+  "title": "tx.origin Authentication Phishing",
+  "simulatorType": "custom",
+  "revertReason": "AuthError: msg.sender != owner",
+  "rootCauseVuln": "tx.origin ara zararlı kontrat üzerinden yetki kontrolünü atlar.",
+  "rootCauseFix": "msg.sender == owner yaması ara kontrat çağrısını REVERT ile durdurdu.",
+  "vulnSolidity": "require(tx.origin == owner); // !",
+  "safeSolidity": "require(msg.sender == owner); // +"
+}</textarea>
+        <button class="btn btn-primary" style="width:100%;" onclick="previewContributedScenario(true)">▶ JSON Senaryosunu Yükle ve Test Et</button>
+      </div>
+
+      <div id="contrib-notice" class="notice"></div>
+    </div>
   </div>
 
   <!-- FLOATING TOAST NOTIFICATIONS -->
@@ -550,5 +667,6 @@ cargo run --release -p pq-zk-voting --bin pq-zk-voting -- verify demo_output/ele
 
   <script src="/app.js"></script>
   <script src="/scenarios.js"></script>
+  <script src="/contribute.js"></script>
 </body>
 </html>

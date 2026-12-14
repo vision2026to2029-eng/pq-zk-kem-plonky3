@@ -1,0 +1,13 @@
+{
+  "id": "tx-origin-phishing",
+  "num": "05 · SWC-115",
+  "shortName": "tx.origin Phishing",
+  "title": "tx.origin Authentication Phishing (Kimlik Avı Saldırısı)",
+  "subtitle": "tx.origin kullanan bir kontratın ara zararlı kontrat üzerinden yetkisiz çağrılması ve msg.sender yaması.",
+  "simulatorType": "custom",
+  "revertReason": "AuthError: msg.sender != owner",
+  "rootCauseVuln": "Kontrat, doğrudan çağıran yerine işlemin en başındaki EOA adresini (<code>tx.origin</code>) doğruluyor. Kurban zararlı bir ara kontrata tıkladığında <code>tx.origin</code> hâlâ kurban olduğu için yetki kontrolü aşılıyor.",
+  "rootCauseFix": "<code>tx.origin</code> yerine <code>msg.sender == owner</code> kontrolü eklendi; ara kontrat üzerinden gelen çağrı anında <code>REVERT</code> edildi.",
+  "vulnSolidity": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\ncontract VulnerableWallet {\n    address public owner;\n    function transferAll(address to) external {\n        // ! ZAFİYET: tx.origin ara kontrat saldırısına açıktır\n        require(tx.origin == owner, \"Not owner\"); // !\n    }\n}",
+  "safeSolidity": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\ncontract PatchedWallet {\n    address public owner;\n    function transferAll(address to) external {\n        // + GÜVENLİ: Yalnızca doğrudan çağırıcı doğrulanır\n        require(msg.sender == owner, \"AuthError: msg.sender != owner\"); // +\n    }\n}"
+}

@@ -93,7 +93,7 @@ function markCompleted(key) {
 }
 
 function navigate(page) {
-  const valid = ['lab', 'solidity', 'prover', 'docs'];
+  const valid = ['lab', 'checklist', 'solidity', 'prover', 'docs'];
   if (!valid.includes(page)) page = 'lab';
   if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page);
   document.querySelectorAll('.page-view').forEach(el => el.classList.toggle('active', el.id === 'page-' + page));
